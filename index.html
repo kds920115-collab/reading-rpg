@@ -19,7 +19,9 @@
   // 그때는 화면 전체 높이를 직접 재서 씁니다. 사파리·크롬 탭에서 열 때는 아무것도 하지 않습니다.
   (function () {
     var standalone = navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
-    if (!standalone || !window.screen) return;
+    if (!standalone) return;
+    document.documentElement.classList.add("standalone");
+    if (!window.screen) return;
     function fit() {
       var portrait = matchMedia("(orientation: portrait)").matches;
       var full = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);

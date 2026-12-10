@@ -120,6 +120,9 @@ input, select { -webkit-user-select: text; user-select: text; }
   gap: 12px;
 }
 
+/* 홈 화면 앱: 아이폰이 상태 표시줄 아래를 흐리게 덮는 부분을 피해, 위쪽 여백을 조금 더 둡니다. */
+html.standalone #app { --pt: calc(max(12px, env(safe-area-inset-top)) + 24px); }
+
 /* 창 */
 .box {
   background: var(--paper);
