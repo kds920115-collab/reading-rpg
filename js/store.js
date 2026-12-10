@@ -1,0 +1,132 @@
+// 기록을 브라우저의 localStorage에 JSON 한 덩어리로 저장합니다.
+//
+// 저장되는 모양:
+// {
+//   v: 1,
+//   player:  { name },
+//   totalMs: 누적 독서 시간(ms). 경험치와 레벨은 이 값에서 계산합니다.
+//   level:   이미 레벨업 이벤트를 치른 레벨
+//   session: 진행 중인 독서 (timer.js 참고)
+//   dex:     { [몬스터 id]: { level, caughtAt, meets } }
+//   history: [{ start, end, ms }]  끝낸 독서 기록
+// }
+
+export function blankState(name) {
+  return {
+    v: 1,
+    player: { name },
+    totalMs: 0,
+    level: 1,
+    session: { status: "idle", startedAt: null, lastCreditAt: null, sessionMs: 0 },
+    dex: {},
+    history: [],
+  };
+}
+
+const num = (v, fallback) => (Number.isFinite(v) && v >= 0 ? v : fallback);
+
+/** 저장된 내용을 읽을 때 빠지거나 깨진 값을 기본값으로 메웁니다. */
+export function repair(data, name) {
+  const s = blankState(name);
+  if (!data || typeof data !== "object") return s;
+
+  if (typeof data.player?.name === "string" && data.player.name.trim()) s.player.name = data.player.name.trim();
+  s.totalMs = num(data.totalMs, 0);
+  if (Number.isInteger(data.level) && data.level >= 1) s.level = data.level;
+
+  const ses = data.session;
+  if (ses && (ses.status === "running" || ses.status === "paused")) {
+    const running = ses.status === "running";
+    if (!running || Number.isFinite(ses.lastCreditAt)) {
+      s.session = {
+        status: ses.status,
+        startedAt: num(ses.startedAt, null),
+        lastCreditAt: running ? ses.lastCreditAt : null,
+        sessionMs: num(ses.sessionMs, 0),
+      };
+    }
+  }
+
+  if (data.dex && typeof data.dex === "object") {
+    for (const [id, entry] of Object.entries(data.dex)) {
+      if (!entry || !Number.isInteger(entry.level) || entry.level < 1) continue;
+      s.dex[id] = {
+        level: entry.level,
+        caughtAt: num(entry.caughtAt, null),
+        meets: Number.isInteger(entry.meets) && entry.meets >= 1 ? entry.meets : entry.level,
+      };
+    }
+  }
+
+  if (Array.isArray(data.history)) {
+    s.history = data.history
+      .filter((r) => r && Number.isFinite(r.ms) && r.ms > 0)
+      .map((r) => ({ start: num(r.start, null), end: num(r.end, null), ms: r.ms }))
+      .slice(-1000);
+  }
+  return s;
+}
+
+/** key 이름의 저장 칸을 엽니다. localStorage를 쓸 수 없으면 창을 닫을 때까지만 기억합니다. */
+export function openStore(key, defaultName) {
+  let persistent = true;
+  let memory = null;
+
+  try {
+    localStorage.setItem(`${key}.probe`, "1");
+    localStorage.removeItem(`${key}.probe`);
+  } catch {
+    persistent = false;
+  }
+
+  const read = () => {
+    if (!persistent) return memory;
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      persistent = false;
+      return memory;
+    }
+  };
+
+  const write = (text) => {
+    memory = text;
+    if (!persistent) return false;
+    try {
+      localStorage.setItem(key, text);
+      return true;
+    } catch {
+      persistent = false;
+      return false;
+    }
+  };
+
+  return {
+    get persistent() {
+      return persistent;
+    },
+    load() {
+      const raw = read();
+      if (!raw) return blankState(defaultName);
+      try {
+        return repair(JSON.parse(raw), defaultName);
+      } catch {
+        // 읽을 수 없는 기록은 지우지 않고 따로 보관해 둡니다.
+        try {
+          localStorage.setItem(`${key}.broken`, raw);
+        } catch {
+          /* 보관하지 못해도 앱은 계속 실행합니다. */
+        }
+        return blankState(defaultName);
+      }
+    },
+    save(state) {
+      return write(JSON.stringify(state));
+    },
+    reset() {
+      const fresh = blankState(defaultName);
+      write(JSON.stringify(fresh));
+      return fresh;
+    },
+  };
+}

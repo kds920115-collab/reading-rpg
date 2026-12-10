@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>독서 RPG 타이머</title>
+<meta name="claude:search" content="독서 시간을 재는 레트로 RPG 풍 타이머 앱. 시작을 누르고 책을 읽으면 경험치가 쌓여 레벨이 오르고, 레벨이 오를 때마다 번호가 붙은 몬스터를 만나 도감에 모은다. 선명한 초록 바탕 위에 굵은 검은 픽셀 테두리의 창과 픽셀 글꼴을 쓴 한 화면짜리 앱이며, 도감은 번호 순서의 격자로 열린다. 독서 집중 타이머, 몬스터 수집 도감, 8비트 휴대용 게임기 풍.">
+<meta name="theme-color" content="#28a868">
+
+<!-- 홈 화면에 추가했을 때 주소창 없이 앱처럼 열리게 하는 설정 -->
+<link rel="manifest" href="manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="독서 RPG">
+<!-- black-translucent: 화면 맨 위(상태 표시줄 자리)까지 앱 바탕색으로 채웁니다. 가려지지 않게 하는 여백은 style.css 의 safe-area 값이 맡습니다. -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+
+<!-- 앱 아이콘: assets/icons 의 파일을 같은 이름으로 덮어쓰면 바뀝니다. -->
+<link rel="apple-touch-icon" href="assets/icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="app" data-status="idle">
+
+  <!-- 1. 상단 상태창: 이름, 레벨, 경험치, 도감 -->
+  <header id="status" class="box">
+    <div class="status-row">
+      <span id="player-name">다솔</span>
+      <span class="status-buttons">
+        <button id="btn-dex" class="chip" type="button">도감</button>
+        <button id="btn-settings" class="chip" type="button">설정</button>
+      </span>
+    </div>
+    <div class="status-row">
+      <span id="player-level">Lv.1</span>
+      <span id="exp-bar" class="exp-track" role="progressbar" aria-label="경험치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="exp-fill"></span></span>
+    </div>
+    <div class="status-row small">
+      <span id="exp-text">EXP 0/300</span>
+      <span id="exp-left">다음 레벨까지 5분</span>
+    </div>
+  </header>
+
+  <!-- 2. 중앙 장면: 위쪽 줄에 타이머, 그 아래에 도서관 그림 -->
+  <main id="scene" class="box">
+    <div class="scene-bar">
+      <p class="scene-clock"><span class="small">이번 독서</span><span id="clock">00:00:00</span></p>
+      <p class="scene-totals small"><span id="total-time">누적 0초</span><span id="total-dex">도감 0/0</span></p>
+    </div>
+
+    <!-- 그림의 겹(하늘, 도서관, 소품, 캐릭터, 색감, 빛)은 js/scene.js 가 이 안에 만듭니다. -->
+    <div id="stage">
+      <div class="stage-badges">
+        <span id="test-badge" class="badge" hidden></span>
+        <span id="scene-badge" class="badge" hidden>장면 미리보기 중</span>
+      </div>
+
+      <!-- 몬스터가 등장하는 동안에만 보입니다. -->
+      <div id="encounter" class="plate" hidden>
+        <p id="encounter-tag" hidden></p>
+        <div id="encounter-portrait"></div>
+        <p id="encounter-name"></p>
+      </div>
+    </div>
+  </main>
+
+  <!-- 3. 하단 대화창과 타이머 버튼 -->
+  <footer id="bottom">
+    <div id="dialog" class="box">
+      <p id="dialog-text" aria-hidden="true"><span id="dialog-typed"></span><span id="dialog-rest"></span></p>
+      <p id="dialog-live" class="sr-only" aria-live="polite"></p>
+      <div id="dialog-choices" hidden></div>
+      <button id="dialog-next" type="button" aria-label="다음 문구" hidden>▼</button>
+    </div>
+    <div id="controls">
+      <button id="btn-start" class="btn" type="button">시작</button>
+      <button id="btn-pause" class="btn" type="button" disabled>일시정지</button>
+      <button id="btn-stop" class="btn" type="button" disabled>종료</button>
+    </div>
+  </footer>
+
+  <!-- 도감: 번호 순서의 격자. 못 만난 칸은 번호와 물음표만, 만난 칸은 그림과 레벨 -->
+  <section id="dex" class="sheet" aria-label="도감" hidden>
+    <div class="sheet-head box">
+      <h2>도감 <span id="dex-count">0/0</span></h2>
+      <button id="btn-dex-close" class="chip" type="button">닫기</button>
+    </div>
+    <div id="dex-detail" class="box" aria-live="polite">
+      <div id="dex-detail-portrait"></div>
+      <div class="dex-detail-text">
+        <p id="dex-detail-title">칸을 누르면 자세히 볼 수 있다.</p>
+        <p id="dex-detail-line1" class="small"></p>
+        <p id="dex-detail-line2" class="small"></p>
+      </div>
+    </div>
+    <ol id="dex-grid" class="box"></ol>
+  </section>
+
+  <!-- 설정 -->
+  <section id="settings" class="sheet" aria-label="설정" hidden>
+    <div class="sheet-head box">
+      <h2>설정</h2>
+      <button id="btn-settings-close" class="chip" type="button">닫기</button>
+    </div>
+    <div class="sheet-body box">
+      <label for="input-name">이름</label>
+      <input id="input-name" class="field" type="text" maxlength="8" autocomplete="off" autocapitalize="off" spellcheck="false">
+
+      <!-- 장면 미리보기: 시간대와 레벨 구간을 골라 배경 변화를 바로 확인합니다. 버튼은 config 의 값으로 만듭니다. -->
+      <p id="label-preview" class="sheet-label">장면 미리보기</p>
+      <div id="scene-preview" role="img" aria-labelledby="label-preview"></div>
+      <p id="label-slot" class="small">시간대</p>
+      <div id="test-slot" class="choices" role="group" aria-labelledby="label-slot"></div>
+      <p id="label-tier" class="small">레벨 구간</p>
+      <div id="test-tier" class="choices" role="group" aria-labelledby="label-tier"></div>
+      <p class="small">미리보기는 화면에만 적용되고 레벨과 기록은 바뀌지 않습니다. 앱을 다시 열면 자동으로 돌아갑니다.</p>
+
+      <label for="select-speed">테스트 배속</label>
+      <span class="select">
+        <select id="select-speed" class="field">
+          <option value="1">끔 (실제 시간)</option>
+          <option value="60">×60 (1초가 1분)</option>
+          <option value="600">×600 (1초가 10분)</option>
+        </select>
+      </span>
+      <p class="small">테스트 기록은 실제 기록과 따로 저장되고, 앱을 다시 열면 테스트는 꺼집니다.</p>
+
+      <!-- 기록 백업: 기록 전체를 텍스트 하나로 내보내고, 그 텍스트로 되살립니다. -->
+      <p id="label-backup" class="sheet-label">기록 백업</p>
+      <div class="choices" role="group" aria-labelledby="label-backup">
+        <button id="btn-export-file" class="chip" type="button">파일로 저장</button>
+        <button id="btn-export-copy" class="chip" type="button">텍스트 복사</button>
+      </div>
+      <label for="backup-text" class="small plain">내보내면 아래 칸에 기록이 채워집니다. 불러올 때는 내보낸 내용을 이 칸에 붙여 넣습니다.</label>
+      <textarea id="backup-text" class="field" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <div class="choices">
+        <button id="btn-import-text" class="chip" type="button">텍스트 불러오기</button>
+        <label id="btn-import-file" class="chip" for="input-import-file">파일 불러오기</label>
+        <input id="input-import-file" class="sr-only" type="file" accept=".json,.txt,application/json,text/plain">
+      </div>
+      <p id="backup-note" class="small" aria-live="polite"></p>
+      <div id="import-confirm" class="choices" hidden>
+        <button id="btn-import-apply" class="chip" type="button">이 기록으로 바꾸기</button>
+        <button id="btn-import-cancel" class="chip" type="button">취소</button>
+      </div>
+      <p id="offline-note" class="small"></p>
+
+      <button id="btn-reset" class="btn danger" type="button">기록 초기화</button>
+      <p class="small">지금 보고 있는 기록을 처음 상태로 되돌립니다. 테스트 중에는 테스트 기록만 지워집니다.</p>
+    </div>
+  </section>
+
+  <p id="boot-note" class="box" hidden>앱을 시작하지 못했습니다. index.html을 직접 열면 브라우저가 다른 파일 읽기를 막습니다. 웹 서버나 호스팅 주소로 열어 주세요.</p>
+</div>
+
+<script>
+  // 앱 본체(js/main.js)가 뜨지 못했을 때만 안내를 보여 줍니다.
+  (function () {
+    var show = function () {
+      if (!document.documentElement.dataset.ready) document.getElementById("boot-note").hidden = false;
+    };
+    if (location.protocol === "file:") show();
+    else setTimeout(show, 6000);
+  })();
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
