@@ -14,6 +14,22 @@
 <meta name="apple-mobile-web-app-title" content="독서 RPG">
 <!-- black-translucent: 화면 맨 위(상태 표시줄 자리)까지 앱 바탕색으로 채웁니다. 가려지지 않게 하는 여백은 style.css 의 safe-area 값이 맡습니다. -->
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>
+  // 홈 화면 앱으로 열면 아이폰이 화면 높이를 상단 상태 표시줄만큼 짧게 알려 주는 경우가 있어,
+  // 그때는 화면 전체 높이를 직접 재서 씁니다. 사파리·크롬 탭에서 열 때는 아무것도 하지 않습니다.
+  (function () {
+    var standalone = navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+    if (!standalone || !window.screen) return;
+    function fit() {
+      var portrait = matchMedia("(orientation: portrait)").matches;
+      var full = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+      document.documentElement.style.setProperty("--app-h", Math.max(window.innerHeight, full) + "px");
+    }
+    fit();
+    addEventListener("resize", fit);
+    addEventListener("orientationchange", function () { setTimeout(fit, 300); });
+  })();
+</script>
 <meta name="format-detection" content="telephone=no">
 
 <!-- 앱 아이콘: assets/icons 의 파일을 같은 이름으로 덮어쓰면 바뀝니다. -->

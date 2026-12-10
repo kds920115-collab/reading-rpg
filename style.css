@@ -55,7 +55,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
-html, body { height: 100%; margin: 0; }
+html, body { height: var(--app-h, 100%); margin: 0; } /* --app-h: 홈 화면 앱일 때 index.html 이 잰 화면 높이 */
 
 body {
   background: var(--field);
