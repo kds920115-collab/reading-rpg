@@ -10,6 +10,8 @@ import { fill } from "./josa.js";
 import { loadMonsters } from "./monsters.js";
 import { askToPersist, isStandalone, startOffline, warmImages } from "./offline.js";
 import { levelInfo } from "./progress.js";
+import { createLinePicker, loadQuotes } from "./quotes.js";
+import { summarize } from "./records.js";
 import { createScene, slotIndex, tierIndex } from "./scene.js";
 import { openStore } from "./store.js";
 import * as timer from "./timer.js";
@@ -33,7 +35,7 @@ let monsters = [];
 let asking = false; // 오래 자리를 비운 시간을 인정할지 묻는 동안 true
 let lastSaveAt = 0;
 let ambientMark = 0; // 독서 문구를 마지막으로 바꾼 시점(이번 독서 시간 기준, ms)
-let lastReadingLine = "";
+let pickReadingLine = createLinePicker(MESSAGES.reading, { list: [], every: 0 }); // 글귀를 읽어 오면 boot 에서 바꿉니다.
 let wakeLock = null;
 let resetArmed = null;
 let ticker = null;
@@ -74,15 +76,15 @@ function renderScene(level) {
 
 // ── 대화창의 대기 문구 ──────────────────────────────────────
 
-function pickReadingLine() {
-  const lines = MESSAGES.reading.filter((line) => line !== lastReadingLine);
-  lastReadingLine = lines[Math.floor(Math.random() * lines.length)] ?? MESSAGES.reading[0] ?? "";
-  return lastReadingLine;
+/** 독서 중 문구를 바꿉니다. 몇 번에 한 번은 data/quotes.js 의 글귀가 나옵니다. */
+function showReadingLine() {
+  const line = pickReadingLine();
+  dialog.setAmbient(line.text, line.note);
 }
 
 function syncAmbient() {
   const status = state.session.status;
-  if (status === "running") dialog.setAmbient(pickReadingLine());
+  if (status === "running") showReadingLine();
   else dialog.setAmbient(status === "paused" ? MESSAGES.paused : MESSAGES.idle);
   ambientMark = state.session.sessionMs;
 }
@@ -90,7 +92,7 @@ function syncAmbient() {
 function rotateAmbient() {
   if (state.session.sessionMs - ambientMark < CONFIG.ambientIntervalSec * 1000) return;
   ambientMark = state.session.sessionMs;
-  dialog.setAmbient(pickReadingLine());
+  showReadingLine();
 }
 
 // ── 시간 정산과 레벨업 ──────────────────────────────────────
@@ -406,6 +408,14 @@ function bind() {
   ui.dialog.box.addEventListener("click", () => dialog.tap());
 
   ui.el.btnDex.addEventListener("click", () => ui.openDex(monsters, state.dex));
+  // 기록 화면. 파일을 나눠 올리는 동안 옛 index.html 이 남아 있어도 앱이 멈추지 않게, 버튼이 있을 때만 연결합니다.
+  if (ui.el.btnRecords && ui.el.records) {
+    ui.el.btnRecords.addEventListener("click", () => {
+      if (state.session.status === "running") settle(); // 방금까지 읽은 시간도 넣어서 보여 줍니다.
+      ui.openRecords(summarize(state, Date.now()));
+    });
+    ui.el.btnRecordsClose.addEventListener("click", () => ui.closeRecords());
+  }
   ui.el.btnDexClose.addEventListener("click", () => ui.closeDex());
 
   ui.el.btnSettings.addEventListener("click", () => ui.openSettings({ name: state.player.name, speed }));
@@ -467,10 +477,12 @@ function bind() {
 }
 
 async function boot() {
-  const loaded = await loadMonsters();
+  const [loaded, quotes] = await Promise.all([loadMonsters(), loadQuotes()]);
   monsters = loaded.list;
+  pickReadingLine = createLinePicker(MESSAGES.reading, quotes);
   bind();
   if (loaded.error) dialog.say(fill(MESSAGES.loadFailed, { reason: loaded.error }));
+  if (quotes.error) dialog.say(`quotes.js를 읽지 못했다. (${quotes.error}) 글귀 없이 진행한다.`);
   if (!store.persistent) dialog.say(MESSAGES.noStorage);
   processLevelUps();
   syncAmbient();

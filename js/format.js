@@ -22,6 +22,42 @@ export function remainText(sec) {
   return `${r}초`;
 }
 
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+/** 날짜 열쇠: "2026-12-10" (기기의 현지 시각 기준). 날짜별 기록을 모을 때 씁니다. */
+export function dayKey(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** 날짜 열쇠를 읽기 좋게: "2026-12-10" → "12월 10일 (목)" */
+export function dayLabel(key) {
+  return `${Number(key.split("-")[1])}월 ${dayShort(key)}`;
+}
+
+/** 달 이름 아래에 적는 짧은 날짜: "2026-12-10" → "10일 (목)" */
+export function dayShort(key) {
+  return `${Number(key.split("-")[2])}일 (${weekdayOf(key)})`;
+}
+
+/** 달 이름: "2026-12" 또는 "2026-12-10" → "2026년 12월" */
+export function monthLabel(key) {
+  const [y, m] = key.split("-").map(Number);
+  return `${y}년 ${m}월`;
+}
+
+/** 요일 한 글자: "목" */
+export function weekdayOf(key) {
+  const [y, m, d] = key.split("-").map(Number);
+  return WEEKDAYS[new Date(y, m - 1, d).getDay()];
+}
+
+/** 시각: "14:05" */
+export function timeText(ms) {
+  const d = new Date(ms);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 /** 날짜: 2026.12.10 (기기의 현지 시각 기준) */
 export function dateText(ms) {
   const d = new Date(ms);

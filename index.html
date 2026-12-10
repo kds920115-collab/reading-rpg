@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>독서 RPG 타이머</title>
-<meta name="claude:search" content="독서 시간을 재는 레트로 RPG 풍 타이머 앱. 시작을 누르고 책을 읽으면 경험치가 쌓여 레벨이 오르고, 레벨이 오를 때마다 번호가 붙은 몬스터를 만나 도감에 모은다. 선명한 초록 바탕 위에 굵은 검은 픽셀 테두리의 창과 픽셀 글꼴을 쓴 한 화면짜리 앱이며, 도감은 번호 순서의 격자로 열린다. 독서 집중 타이머, 몬스터 수집 도감, 8비트 휴대용 게임기 풍.">
+<meta name="claude:search" content="독서 시간을 재는 레트로 RPG 풍 타이머 앱. 시작을 누르고 책을 읽으면 경험치가 쌓여 레벨이 오르고, 레벨이 오를 때마다 번호가 붙은 몬스터를 만나 도감에 모은다. 선명한 초록 바탕 위에 굵은 검은 픽셀 테두리의 창과 픽셀 글꼴을 쓴 한 화면짜리 앱이며, 도감은 번호 순서의 격자로 열린다. 기록 화면에는 오늘과 최근 7일, 누적 독서 시간과 날짜별 독서 기록이 나오고, 독서 중에는 책과 배움에 관한 옛 글귀가 가끔 나온다. 독서 집중 타이머, 몬스터 수집 도감, 독서 기록, 8비트 휴대용 게임기 풍.">
 <meta name="theme-color" content="#28a868">
 
 <!-- 홈 화면에 추가했을 때 주소창 없이 앱처럼 열리게 하는 설정 -->
@@ -32,6 +32,7 @@
       <span id="player-name">다솔</span>
       <span class="status-buttons">
         <button id="btn-dex" class="chip" type="button">도감</button>
+        <button id="btn-records" class="chip" type="button">기록</button>
         <button id="btn-settings" class="chip" type="button">설정</button>
       </span>
     </div>
@@ -74,6 +75,7 @@
       <p id="dialog-text" aria-hidden="true"><span id="dialog-typed"></span><span id="dialog-rest"></span></p>
       <p id="dialog-live" class="sr-only" aria-live="polite"></p>
       <div id="dialog-choices" hidden></div>
+      <p id="dialog-note" class="small" hidden></p>
       <button id="dialog-next" type="button" aria-label="다음 문구" hidden>▼</button>
     </div>
     <div id="controls">
@@ -98,6 +100,30 @@
       </div>
     </div>
     <ol id="dex-grid" class="box"></ol>
+  </section>
+
+  <!-- 독서 기록: 언제 얼마나 읽었는지 -->
+  <section id="records" class="sheet" aria-label="독서 기록" hidden>
+    <div class="sheet-head box">
+      <h2>독서 기록</h2>
+      <button id="btn-records-close" class="chip" type="button">닫기</button>
+    </div>
+    <div id="records-body" class="sheet-body box">
+      <dl class="stats">
+        <div><dt>오늘</dt><dd id="stat-today">0분</dd></div>
+        <div><dt>최근 7일</dt><dd id="stat-week">0분</dd></div>
+        <div><dt>누적</dt><dd id="stat-total">0분</dd></div>
+        <div><dt>읽은 날</dt><dd id="stat-days">0일</dd></div>
+      </dl>
+
+      <p id="label-week" class="sheet-label">최근 7일의 독서 시간</p>
+      <div id="week-chart" role="group" aria-labelledby="label-week"></div>
+      <p id="week-caption" class="small" aria-live="polite"></p>
+
+      <p class="sheet-label">날짜별 기록</p>
+      <ol id="records-list"></ol>
+      <p id="records-empty" class="small" hidden>아직 기록이 없다. 독서를 끝내면 여기에 쌓인다.</p>
+    </div>
   </section>
 
   <!-- 설정 -->

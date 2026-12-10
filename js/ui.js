@@ -6,6 +6,13 @@ import { isPlaceholderImage } from "./monsters.js";
 const $ = (id) => document.getElementById(id);
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+/** 기록 화면의 시간 표시: 아무것도 없으면 "0분", 1분이 안 되면 초로, 100시간부터는 시간만 적습니다. */
+function spanText(ms) {
+  if (ms < 1000) return "0분";
+  const hours = Math.floor(ms / 3600000);
+  return hours >= 100 ? `${hours}시간` : durationText(ms);
+}
+
 // ── 기본 그림 ───────────────────────────────────────────────
 // monsters.json에 그림이 없거나 불러오지 못한 몬스터에 쓰는 임시 그림입니다.
 // 10×10 칸에 찍은 점 그림 하나를 번호에 따라 색만 바꿔 씁니다. (X 몸, S 그늘, H 빛, E 눈)
@@ -94,6 +101,18 @@ export function createUI() {
     expText: $("exp-text"),
     expLeft: $("exp-left"),
     btnDex: $("btn-dex"),
+    btnRecords: $("btn-records"),
+    records: $("records"),
+    btnRecordsClose: $("btn-records-close"),
+    statToday: $("stat-today"),
+    statWeek: $("stat-week"),
+    statTotal: $("stat-total"),
+    statDays: $("stat-days"),
+    weekChart: $("week-chart"),
+    weekCaption: $("week-caption"),
+    recordsBody: $("records-body"),
+    recordsList: $("records-list"),
+    recordsEmpty: $("records-empty"),
     btnSettings: $("btn-settings"),
     testBadge: $("test-badge"),
     sceneBadge: $("scene-badge"),
@@ -225,6 +244,7 @@ export function createUI() {
       live: $("dialog-live"),
       next: $("dialog-next"),
       choices: $("dialog-choices"),
+      note: $("dialog-note"),
     },
 
     renderStatus({ name, level, into, need }) {
@@ -348,6 +368,96 @@ export function createUI() {
       el.offlineNote.textContent = text;
     },
 
+    /**
+     * 독서 기록 화면. view 는 records.js 의 summarize 가 만든 값입니다.
+     */
+    openRecords(view) {
+      el.statToday.textContent = spanText(view.todayMs);
+      el.statWeek.textContent = spanText(view.weekMs);
+      el.statTotal.textContent = spanText(view.totalMs);
+      el.statDays.textContent = `${view.daysRead}일`;
+
+      // 최근 7일 막대. 막대 높이는 그 주에서 가장 많이 읽은 날을 기준으로 한 비율입니다.
+      const top = Math.max(...view.week.map((day) => day.ms), 1);
+      const say = (day) => {
+        el.weekCaption.textContent = `${day.label} ${spanText(day.ms)}`;
+      };
+      const columns = view.week.map((day) => {
+        const column = document.createElement("button");
+        column.type = "button";
+        column.className = day.isToday ? "bar-col today" : "bar-col";
+        column.setAttribute("aria-pressed", String(day.isToday));
+        column.setAttribute("aria-label", `${day.label} ${spanText(day.ms)}`);
+
+        const value = document.createElement("span");
+        value.className = "bar-value";
+        value.textContent = day.ms >= 60000 ? `${Math.floor(day.ms / 60000)}분` : ""; // 다른 칸의 시간 표시처럼 분 아래는 버립니다.
+
+        const bar = document.createElement("span");
+        bar.className = "bar";
+        const height = day.ms > 0 ? Math.max(4, Math.round((day.ms / top) * 24) * 4) : 0;
+        bar.style.height = `${height}px`;
+
+        const name = document.createElement("span");
+        name.className = "bar-day";
+        name.textContent = day.weekday;
+
+        column.append(value, bar, name);
+        column.addEventListener("click", () => {
+          for (const other of el.weekChart.children) other.setAttribute("aria-pressed", "false");
+          column.setAttribute("aria-pressed", "true");
+          say(day);
+        });
+        return column;
+      });
+      el.weekChart.replaceChildren(...columns);
+      say(view.week[view.week.length - 1]);
+
+      // 날짜별 기록: 달마다 묶고, 날짜마다 그날 읽은 시간과 한 번 한 번의 시작·종료 시각을 적습니다.
+      const pair = (className, left, right) => {
+        const row = document.createElement("div");
+        row.className = className;
+        const a = document.createElement("span");
+        a.textContent = left;
+        const b = document.createElement("span");
+        b.textContent = right;
+        row.append(a, b);
+        return row;
+      };
+      const sessionText = (session) => {
+        if (session.live) return `${session.from}부터 진행 중`;
+        if (session.from && session.to) return `${session.from}~${session.to}`;
+        return session.from ? `${session.from} 시작` : `${session.to} 종료`;
+      };
+      const months = view.months.map((month) => {
+        const group = document.createElement("li");
+        group.className = "month";
+        group.append(pair("month-head", month.label, `${month.days.length}일 동안 ${spanText(month.ms)}`));
+
+        const days = document.createElement("ol");
+        days.className = "month-days";
+        for (const day of month.days) {
+          const item = document.createElement("li");
+          item.className = "day";
+          item.append(pair("day-head", day.label, spanText(day.ms)));
+          for (const session of day.sessions) item.append(pair("day-session", sessionText(session), spanText(session.ms)));
+          days.append(item);
+        }
+        group.append(days);
+        return group;
+      });
+      el.recordsList.replaceChildren(...months);
+      el.recordsEmpty.hidden = months.length > 0;
+      openSheet(el.records, el.btnRecordsClose);
+      el.recordsBody.scrollTop = 0; // 열 때마다 맨 위(요약)부터 보여 줍니다.
+    },
+
+    closeRecords() {
+      closeSheet(el.records);
+      el.recordsList.replaceChildren();
+      el.weekChart.replaceChildren();
+    },
+
     openSettings({ name, speed }) {
       el.inputName.value = name;
       el.selectSpeed.value = String(speed);
@@ -358,10 +468,14 @@ export function createUI() {
       closeSheet(el.settings);
     },
 
-    /** 열려 있는 창(도감, 설정)이 있으면 닫고 true 를 돌려줍니다. */
+    /** 열려 있는 창(도감, 기록, 설정)이 있으면 닫고 true 를 돌려줍니다. */
     closeAnySheet() {
       if (!el.dex.hidden) {
         this.closeDex();
+        return true;
+      }
+      if (el.records && !el.records.hidden) {
+        this.closeRecords();
         return true;
       }
       if (!el.settings.hidden) {

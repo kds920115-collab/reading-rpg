@@ -8,8 +8,11 @@
 //   level:   이미 레벨업 이벤트를 치른 레벨
 //   session: 진행 중인 독서 (timer.js 참고)
 //   dex:     { [몬스터 id]: { level, caughtAt, meets } }
-//   history: [{ start, end, ms }]  끝낸 독서 기록
+//   history: [{ start, end, ms }]  끝낸 독서 기록(최근 1000번)
+//   days:    { "2026-12-10": ms }  날짜별 독서 시간. history 에서 밀려난 오래된 날도 여기에는 남습니다.
 // }
+
+import { dayKey } from "./format.js";
 
 export function blankState(name) {
   return {
@@ -20,6 +23,7 @@ export function blankState(name) {
     session: { status: "idle", startedAt: null, lastCreditAt: null, sessionMs: 0 },
     dex: {},
     history: [],
+    days: {},
   };
 }
 
@@ -63,6 +67,21 @@ export function repair(data, name) {
       .filter((r) => r && Number.isFinite(r.ms) && r.ms > 0)
       .map((r) => ({ start: num(r.start, null), end: num(r.end, null), ms: r.ms }))
       .slice(-1000);
+  }
+
+  if (data.days && typeof data.days === "object") {
+    for (const [key, ms] of Object.entries(data.days)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(key) && Number.isFinite(ms) && ms > 0) s.days[key] = ms;
+    }
+  }
+  // 날짜별 기록이 생기기 전에 저장된 기록이면, 끝낸 독서 기록에서 날짜별 시간을 만들어 둡니다.
+  if (!Object.keys(s.days).length) {
+    for (const record of s.history) {
+      const at = record.start ?? record.end; // 시작 시각을 모르면 끝난 날로 칩니다.
+      if (at === null) continue;
+      const key = dayKey(at);
+      s.days[key] = (s.days[key] || 0) + record.ms;
+    }
   }
   return s;
 }

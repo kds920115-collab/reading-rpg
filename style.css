@@ -177,7 +177,8 @@ input, select { -webkit-user-select: text; user-select: text; }
 }
 
 #player-name { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
-.status-buttons { flex: none; display: flex; gap: 4px; }
+.status-buttons { flex: none; display: flex; gap: 0; }
+.status-buttons .chip { padding: 0 8px 4px; } /* 버튼 세 개가 한 줄에 들어가도록 조금 좁게 */
 
 #player-level {
   flex: none;
@@ -234,16 +235,19 @@ input, select { -webkit-user-select: text; user-select: text; }
   border-bottom: var(--px) solid var(--ink);
 }
 
-.scene-clock { display: flex; align-items: baseline; gap: 8px; }
+.scene-clock { flex: none; display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
 .scene-clock .small { color: var(--mute); }
 #clock { font-size: 36px; font-weight: 700; line-height: 44px; font-variant-numeric: tabular-nums; }
 #app[data-status="paused"] #clock { color: var(--fog-deep); }
 
 .scene-totals {
+  min-width: 0;
   display: grid;
   justify-items: end;
   color: var(--mute);
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  word-break: keep-all; /* 자리가 모자라면 낱말 사이에서만 줄을 바꿉니다. */
 }
 
 /* 그림이 놓이는 자리. 겹(.layer)은 js/scene.js 가 만들고, 어떤 파일을 쓸지는 data/config.js 에 있습니다. */
@@ -407,6 +411,18 @@ input, select { -webkit-user-select: text; user-select: text; }
 
 #dialog-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
+/* 글귀의 출처: 대화창 아래쪽에 작은 글씨로 */
+#dialog-note {
+  position: absolute;
+  right: 48px;
+  bottom: 10px;
+  left: 20px;
+  color: var(--mute);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 #dialog-next {
   position: absolute;
   right: 16px;
@@ -524,6 +540,82 @@ input, select { -webkit-user-select: text; user-select: text; }
 .tile[aria-pressed="true"] { background: var(--sky-lite); }
 .tile[aria-pressed="true"] .tile-no { background: none; }
 
+/* 독서 기록: 요약 네 칸 */
+.stats { margin: 0; display: grid; grid-template-columns: 1fr 1fr; }
+.stats > div { min-width: 0; margin: 4px; padding: 4px 8px 6px; box-shadow: var(--frame); }
+.stats dt { color: var(--mute); font-size: var(--t1); line-height: 16px; }
+.stats dd { margin: 0; font-weight: 700; line-height: 32px; font-variant-numeric: tabular-nums; word-break: keep-all; }
+
+/* 독서 기록: 최근 7일 막대. 막대는 바닥 선에서 자라고, 값은 막대 위에 적습니다. */
+#week-chart {
+  height: 148px;
+  margin: 4px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.bar-col {
+  min-width: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  background: none;
+  cursor: pointer;
+}
+
+.bar-value { font-size: var(--t1); line-height: 16px; font-variant-numeric: tabular-nums; }
+.bar { width: 24px; background: var(--sky); }
+.bar-col[aria-pressed="true"] .bar { background: var(--sky-deep); }
+
+.bar-day {
+  width: 100%;
+  border-top: var(--px) solid var(--ink); /* 칸마다 이어져 바닥 선이 됩니다. */
+  color: var(--mute);
+  font-size: var(--t1);
+  line-height: 20px;
+  text-align: center;
+}
+
+.bar-col.today .bar-day { color: var(--ink); font-weight: 700; }
+#week-caption { margin: 0 4px; color: var(--mute); }
+
+/* 독서 기록: 날짜별 목록. 달마다 띠 한 줄로 묶고, 그 아래에 날짜를 최근 순으로 적습니다. */
+#records-list, .month-days { margin: 0; padding: 0; list-style: none; }
+#records-list { margin: 0 4px; }
+.month + .month { margin-top: 12px; }
+
+.month-head, .day-head, .day-session {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.month-head > :last-child, .day-head > :last-child, .day-session > :last-child { flex: none; }
+
+/* 달 이름 띠는 그 달의 날짜를 넘겨 보는 동안 위쪽에 붙어 있습니다. */
+.month-head {
+  position: sticky;
+  top: -8px; /* 창 안쪽 위 여백만큼 올려, 창의 위쪽 가장자리에 딱 붙게 합니다. */
+  z-index: 1;
+  padding: 2px 8px 4px;
+  background: var(--fog-lite);
+  font-size: var(--t1);
+  line-height: 20px;
+}
+
+.month-head > :first-child { font-weight: 700; }
+.month-head > :last-child { color: var(--mute); }
+
+.day { padding: 6px 0 8px; border-bottom: 2px dashed var(--fog); }
+.day:last-child { border-bottom: 0; }
+.day-head > :last-child { font-weight: 700; }
+.day-session { color: var(--mute); font-size: var(--t1); line-height: 16px; }
+#records-empty { margin: 4px; color: var(--mute); }
+
 /* 설정 */
 .sheet-body {
   min-height: 0;
@@ -598,9 +690,10 @@ label.chip.off { background: var(--fog); color: var(--fog-deep); box-shadow: var
   line-height: 24px;
 }
 
-/* 폭이 아주 좁은 화면에서는 버튼 글자를 한 단계 줄입니다. */
+/* 폭이 아주 좁은 화면에서는 버튼 글자를 한 단계 줄이고, 타이머 옆의 "이번 독서" 글자를 뺍니다. */
 @media (max-width: 359px) {
   .btn, .chip { font-size: 18px; }
+  .scene-clock .small { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

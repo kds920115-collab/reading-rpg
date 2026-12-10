@@ -17,6 +17,7 @@ export class Dialog {
     this.queue = [];
     this.current = null;
     this.ambient = "";
+    this.ambientNote = "";
     this.typing = null;
     this.auto = null;
   }
@@ -26,9 +27,11 @@ export class Dialog {
     return Boolean((this.current && !this.current.ambient) || this.queue.length);
   }
 
-  setAmbient(text) {
+  /** @param note 문구 아래에 작은 글씨로 붙는 줄(글귀의 출처 등). 없으면 비워 둡니다. */
+  setAmbient(text, note = "") {
     this.ambient = text;
-    if (!this.busy) this._show({ text, ambient: true });
+    this.ambientNote = note;
+    if (!this.busy) this._show({ text, note, ambient: true });
   }
 
   /**
@@ -59,6 +62,7 @@ export class Dialog {
     this.queue = [];
     this.current = null;
     this.ambient = text;
+    this.ambientNote = "";
     this._show({ text, ambient: true });
   }
 
@@ -78,7 +82,7 @@ export class Dialog {
     }
     this.current = null;
     this.onIdle();
-    this._show({ text: this.ambient, ambient: true });
+    this._show({ text: this.ambient, note: this.ambientNote, ambient: true });
   }
 
   _show(item) {
@@ -88,7 +92,11 @@ export class Dialog {
     next.hidden = true;
     choices.hidden = true;
     choices.replaceChildren();
-    live.textContent = item.text;
+    live.textContent = item.note ? `${item.text} (${item.note})` : item.text;
+    if (this.els.note) {
+      this.els.note.textContent = item.note || "";
+      this.els.note.hidden = !item.note;
+    }
     if (item.onShow) item.onShow();
 
     const chars = Array.from(item.text);

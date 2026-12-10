@@ -5,6 +5,8 @@
 //   sessionMs    이번 독서에서 쌓인 시간
 //   lastCreditAt 마지막으로 정산한 시각(달리는 중에만 값이 있음)
 
+import { dayKey } from "./format.js";
+
 const idleSession = () => ({ status: "idle", startedAt: null, lastCreditAt: null, sessionMs: 0 });
 
 export function startSession(state, now) {
@@ -61,6 +63,10 @@ export function stopSession(state, now, speed = 1, endedAt = now) {
   if (record.ms > 0) {
     state.history.push(record);
     if (state.history.length > 1000) state.history.splice(0, state.history.length - 1000);
+    // 날짜별 시간에도 더합니다. 자정을 넘긴 독서는 시작한 날의 기록으로 칩니다.
+    if (!state.days) state.days = {};
+    const key = dayKey(record.start ?? record.end);
+    state.days[key] = (state.days[key] || 0) + record.ms;
   }
   state.session = idleSession();
   return record;
