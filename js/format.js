@@ -73,3 +73,10 @@ export function durationText(ms) {
   if (m) return `${m}분`;
   return `${s}초`;
 }
+
+/** 기록 화면의 시간 표시: 아무것도 없으면 "0분", 1분이 안 되면 초로, 100시간부터는 시간만 적습니다. */
+export function spanText(ms) {
+  if (!(ms >= 1000)) return "0분";
+  const hours = Math.floor(ms / 3600000);
+  return hours >= 100 ? `${hours}시간` : durationText(ms);
+}

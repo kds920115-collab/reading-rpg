@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>독서 RPG 타이머</title>
-<meta name="claude:search" content="독서 시간을 재는 레트로 RPG 풍 타이머 앱. 시작을 누르고 책을 읽으면 경험치가 쌓여 레벨이 오르고, 레벨이 오를 때마다 번호가 붙은 몬스터를 만나 도감에 모은다. 선명한 초록 바탕 위에 굵은 검은 픽셀 테두리의 창과 픽셀 글꼴을 쓴 한 화면짜리 앱이며, 도감은 번호 순서의 격자로 열린다. 기록 화면에는 오늘과 최근 7일, 누적 독서 시간과 날짜별 독서 기록이 나오고, 독서 중에는 책과 배움에 관한 옛 글귀가 가끔 나온다. 독서 집중 타이머, 몬스터 수집 도감, 독서 기록, 8비트 휴대용 게임기 풍.">
+<meta name="claude:search" content="독서 시간을 재는 레트로 RPG 풍 타이머 앱으로, 시작을 누르고 책을 읽으면 경험치가 쌓여 레벨이 오르고 레벨이 오를 때마다 번호가 붙은 몬스터를 만나 도감에 모은다. 지금 읽는 책을 세 권까지 등록해 한 번 눌러 바꾸면 대화창에 책 이름이 나오고 책마다 읽은 시간이 쌓이며, 완독한 책은 내 책장에 제목과 작가, 완독한 날, 읽은 시간과 함께 꽂힌다. 선명한 초록 바탕 위에 굵은 검은 픽셀 테두리의 창과 픽셀 글꼴을 쓴 한 화면짜리 앱이고, 등급이 있는 도감과 날짜별 독서 기록, 칭호, 짧은 8비트 효과음이 있다. 독서 집중 타이머, 읽는 책 관리, 완독 책장, 몬스터 수집 도감, 8비트 휴대용 게임기 풍.">
 <meta name="theme-color" content="#28a868">
 
 <!-- 홈 화면에 추가했을 때 주소창 없이 앱처럼 열리게 하는 설정 -->
@@ -47,7 +47,10 @@
   <!-- 1. 상단 상태창: 이름, 레벨, 경험치, 도감 -->
   <header id="status" class="box">
     <div class="status-row">
-      <span id="player-name">다솔</span>
+      <span class="who">
+        <span id="player-title" class="small" hidden></span>
+        <span id="player-name">다솔</span>
+      </span>
       <span class="status-buttons">
         <button id="btn-dex" class="chip" type="button">도감</button>
         <button id="btn-records" class="chip" type="button">기록</button>
@@ -80,10 +83,13 @@
 
       <!-- 몬스터가 등장하는 동안에만 보입니다. -->
       <div id="encounter" class="plate" hidden>
-        <p id="encounter-tag" hidden></p>
+        <p class="encounter-tags"><span id="encounter-tag" hidden></span><span id="encounter-tier" class="tier" hidden></span></p>
         <div id="encounter-portrait"></div>
         <p id="encounter-name"></p>
       </div>
+
+      <!-- 읽는 책과 내 책장을 여는 버튼 -->
+      <button id="btn-books" class="chip" type="button" aria-label="읽는 책과 내 책장">책</button>
     </div>
   </main>
 
@@ -103,13 +109,13 @@
     </div>
   </footer>
 
-  <!-- 도감: 번호 순서의 격자. 못 만난 칸은 번호와 물음표만, 만난 칸은 그림과 레벨 -->
+  <!-- 도감. 목록: 번호 순서의 격자. 못 만난 칸은 번호와 물음표만, 만난 칸은 그림과 레벨 -->
   <section id="dex" class="sheet" aria-label="도감" hidden>
     <div class="sheet-head box">
       <h2>도감 <span id="dex-count">0/0</span></h2>
       <button id="btn-dex-close" class="chip" type="button">닫기</button>
     </div>
-    <div id="dex-detail" class="box" aria-live="polite">
+    <div id="dex-detail" class="box">
       <div id="dex-detail-portrait"></div>
       <div class="dex-detail-text">
         <p id="dex-detail-title">칸을 누르면 자세히 볼 수 있다.</p>
@@ -118,6 +124,25 @@
       </div>
     </div>
     <ol id="dex-grid" class="box"></ol>
+
+    <!-- 도감. 한 마리 자세히 보기: 칸을 누르면 목록 대신 이 화면이 나오고, 아래 버튼으로 앞뒤 번호를 넘겨 봅니다. -->
+    <article id="dex-page" class="box" aria-live="polite" hidden>
+      <div class="dex-page-head">
+        <div id="dex-page-portrait"></div>
+        <div class="dex-page-id">
+          <p id="dex-page-no" class="small"></p>
+          <h3 id="dex-page-name"></h3>
+          <p class="dex-page-tags"><span id="dex-page-level" class="tag" hidden></span><span id="dex-page-tier" class="tag tier" hidden></span></p>
+        </div>
+      </div>
+      <p id="dex-page-desc" hidden></p>
+      <dl id="dex-page-facts" class="facts"></dl>
+    </article>
+    <div id="dex-nav" hidden>
+      <button id="btn-dex-prev" class="btn" type="button" aria-label="앞 번호">◀</button>
+      <button id="btn-dex-list" class="btn" type="button">목록</button>
+      <button id="btn-dex-next" class="btn" type="button" aria-label="다음 번호">▶</button>
+    </div>
   </section>
 
   <!-- 독서 기록: 언제 얼마나 읽었는지 -->
@@ -144,6 +169,62 @@
     </div>
   </section>
 
+  <!-- 책: 읽는 중인 책(몇 권까지 등록해 두고 골라 읽음)과 내 책장(완독한 책) -->
+  <section id="books" class="sheet" aria-label="책" hidden>
+    <div class="sheet-head box">
+      <h2>책</h2>
+      <button id="btn-books-close" class="chip" type="button">닫기</button>
+    </div>
+    <div id="books-tabs" class="tabs" role="tablist" aria-label="책 화면 고르기">
+      <button id="tab-reading" class="chip" type="button" role="tab" aria-selected="true" aria-controls="books-reading">읽는 중</button>
+      <button id="tab-shelf" class="chip" type="button" role="tab" aria-selected="false" aria-controls="books-shelf">내 책장</button>
+    </div>
+
+    <!-- 읽는 중: 책을 누르면 지금 읽는 책으로 고릅니다. -->
+    <div id="books-reading" class="sheet-body box" role="tabpanel" aria-labelledby="tab-reading">
+      <p id="reading-note" class="small"></p>
+      <ul id="reading-list"></ul>
+      <button id="btn-book-none" class="chip" type="button" aria-pressed="false" hidden>책을 고르지 않고 읽기</button>
+      <button id="btn-book-add" class="btn" type="button">책 등록</button>
+      <p id="reading-full" class="small" hidden></p>
+    </div>
+
+    <!-- 내 책장: 완독한 책을 최근 순으로 -->
+    <div id="books-shelf" class="sheet-body box" role="tabpanel" aria-labelledby="tab-shelf" hidden>
+      <p id="shelf-summary" class="small" hidden></p>
+      <ol id="shelf-list"></ol>
+      <p id="shelf-empty" class="small" hidden>아직 완독한 책이 없다. 읽는 중인 책에서 [완독]을 누르면 여기에 꽂힌다.</p>
+    </div>
+
+    <!-- 책 등록과 고치기 -->
+    <form id="book-form" class="sheet-body box" autocomplete="off" novalidate hidden>
+      <h3 id="book-form-title">책 등록</h3>
+      <label for="input-book-title">제목</label>
+      <input id="input-book-title" class="field" type="text" maxlength="60" autocomplete="off" spellcheck="false" enterkeyhint="next">
+      <label for="input-book-author">작가</label>
+      <input id="input-book-author" class="field" type="text" maxlength="40" autocomplete="off" spellcheck="false" enterkeyhint="done">
+      <p id="book-form-note" class="small" aria-live="polite"></p>
+      <div class="choices">
+        <button id="btn-book-save" class="chip" type="submit">등록</button>
+        <button id="btn-book-cancel" class="chip" type="button">취소</button>
+      </div>
+      <button id="btn-book-delete" class="btn danger" type="button" hidden>이 책 지우기</button>
+      <p id="book-form-hint" class="small" hidden></p>
+    </form>
+
+    <!-- 완독 확인 창 -->
+    <div id="book-confirm" role="alertdialog" aria-modal="true" aria-labelledby="book-confirm-text" aria-describedby="book-confirm-sub" hidden>
+      <div class="box">
+        <p id="book-confirm-text"></p>
+        <p id="book-confirm-sub" class="small"></p>
+        <div class="choices">
+          <button id="btn-confirm-yes" class="chip" type="button">완독했다</button>
+          <button id="btn-confirm-no" class="chip" type="button">아직이다</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- 설정 -->
   <section id="settings" class="sheet" aria-label="설정" hidden>
     <div class="sheet-head box">
@@ -154,6 +235,23 @@
       <label for="input-name">이름</label>
       <input id="input-name" class="field" type="text" maxlength="8" autocomplete="off" autocapitalize="off" spellcheck="false">
 
+      <!-- 칭호: 얻은 칭호 가운데 이름 위에 걸 것을 고릅니다. 목록과 조건은 data/titles.js 에 있습니다. -->
+      <div id="title-section" class="section" hidden>
+        <label for="select-title">칭호</label>
+        <span class="select"><select id="select-title" class="field"></select></span>
+        <details id="title-box">
+          <summary><span id="title-count">칭호 목록</span></summary>
+          <ul id="title-list"></ul>
+        </details>
+      </div>
+
+      <p id="label-sound" class="sheet-label">효과음</p>
+      <div id="sound-choice" class="choices" role="group" aria-labelledby="label-sound">
+        <button class="chip" type="button" data-value="on" aria-pressed="false">켬</button>
+        <button class="chip" type="button" data-value="off" aria-pressed="false">끔</button>
+      </div>
+      <p class="small">레벨이 오르거나 몬스터를 만날 때 짧은 소리가 납니다. 아이폰에서는 무음 모드이면 소리가 나지 않습니다.</p>
+
       <!-- 장면 미리보기: 시간대와 레벨 구간을 골라 배경 변화를 바로 확인합니다. 버튼은 config 의 값으로 만듭니다. -->
       <p id="label-preview" class="sheet-label">장면 미리보기</p>
       <div id="scene-preview" role="img" aria-labelledby="label-preview"></div>
@@ -161,7 +259,7 @@
       <div id="test-slot" class="choices" role="group" aria-labelledby="label-slot"></div>
       <p id="label-tier" class="small">레벨 구간</p>
       <div id="test-tier" class="choices" role="group" aria-labelledby="label-tier"></div>
-      <p class="small">미리보기는 화면에만 적용되고 레벨과 기록은 바뀌지 않습니다. 앱을 다시 열면 자동으로 돌아갑니다.</p>
+      <p class="small">미리보기는 화면에만 적용되고 레벨과 기록은 바뀌지 않습니다. 앱을 다시 열면 자동으로 돌아갑니다. 테스트 배속 중에는 고른 시간대의 몬스터가 나옵니다.</p>
 
       <label for="select-speed">테스트 배속</label>
       <span class="select">

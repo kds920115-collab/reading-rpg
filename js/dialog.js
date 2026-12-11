@@ -29,9 +29,11 @@ export class Dialog {
 
   /** @param note 문구 아래에 작은 글씨로 붙는 줄(글귀의 출처 등). 없으면 비워 둡니다. */
   setAmbient(text, note = "") {
+    // 지금 보이는 대기 문구와 같으면 처음부터 다시 찍지 않습니다.
+    const same = this.current && this.current.ambient && this.current.text === text && (this.current.note || "") === note;
     this.ambient = text;
     this.ambientNote = note;
-    if (!this.busy) this._show({ text, note, ambient: true });
+    if (!this.busy && !same) this._show({ text, note, ambient: true });
   }
 
   /**

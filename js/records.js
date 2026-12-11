@@ -7,6 +7,23 @@ import { dayKey, dayLabel, dayShort, monthLabel, timeText, weekdayOf } from "./f
 
 const DAY_MS = 86400000;
 
+/** 진행 중인 독서에서 지금까지 쌓인 시간(ms). 진행 중이 아니면 0 */
+function liveMsOf(state) {
+  const session = state.session || {};
+  return session.status !== "idle" && session.startedAt ? Math.round(session.sessionMs || 0) : 0;
+}
+
+/** 날짜별 독서 시간에, 아직 끝내지 않은 독서를 시작한 날의 시간으로 더한 것 */
+export function daysWithLive(state) {
+  const days = { ...(state.days || {}) };
+  const liveMs = liveMsOf(state);
+  if (liveMs > 0) {
+    const key = dayKey(state.session.startedAt);
+    days[key] = (days[key] || 0) + liveMs;
+  }
+  return days;
+}
+
 /**
  * @param state 저장된 기록
  * @param now   지금 시각(ms)
@@ -18,16 +35,11 @@ const DAY_MS = 86400000;
  * }
  */
 export function summarize(state, now = Date.now()) {
-  const days = { ...(state.days || {}) };
-  const today = dayKey(now);
-
   // 진행 중인 독서는 아직 끝나지 않았어도 시작한 날의 시간에 넣어 보여 줍니다.
+  const days = daysWithLive(state);
   const session = state.session || {};
-  const liveMs = session.status !== "idle" && session.startedAt ? Math.round(session.sessionMs || 0) : 0;
-  if (liveMs > 0) {
-    const key = dayKey(session.startedAt);
-    days[key] = (days[key] || 0) + liveMs;
-  }
+  const liveMs = liveMsOf(state);
+  const today = dayKey(now);
 
   // 오늘을 끝으로 하는 7일. 날짜 계산은 정오를 기준으로 해서 하루가 23·25시간인 날에도 밀리지 않게 합니다.
   const noon = new Date(now);

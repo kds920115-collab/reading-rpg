@@ -41,7 +41,9 @@ function cleanEvery(value) {
  * @param lines  평소 독서 문구(data/messages.js 의 reading)
  * @param quotes loadQuotes 의 결과
  * @param random 0 이상 1 미만의 수를 돌려주는 함수
- * @returns () => { text, note }  note 는 글귀의 출처(없으면 빈 문자열)
+ * @returns (instead, shown) => { text, note }  note 는 글귀의 출처(없으면 빈 문자열)
+ *          instead 에 문구 목록을 주면 그 차례에는 평소 문구 대신 그 목록에서 고릅니다(읽는 책을 골라 둔 동안의 문구).
+ *          shown 에 지금 대화창에 떠 있는 문구를 주면, 그 문구가 바로 이어서 또 나오지 않게 피합니다.
  */
 export function createLinePicker(lines, quotes, random = Math.random) {
   let turn = 0;
@@ -51,12 +53,15 @@ export function createLinePicker(lines, quotes, random = Math.random) {
     const from = fresh.length ? fresh : pool;
     return from[Math.floor(random() * from.length)];
   };
-  const plain = lines.map((text) => ({ text, by: "" }));
+  const asLines = (list) => list.map((text) => ({ text, by: "" }));
+  const plain = asLines(lines);
 
-  return () => {
+  return (instead = null, shown = null) => {
     turn += 1;
+    if (typeof shown === "string") last = shown;
+    const usual = Array.isArray(instead) && instead.length ? asLines(instead) : plain;
     const quoteTurn = quotes.every > 0 && quotes.list.length > 0 && turn % quotes.every === 0;
-    const chosen = pick(quoteTurn || !plain.length ? quotes.list : plain) || { text: "", by: "" };
+    const chosen = pick(quoteTurn || !usual.length ? quotes.list : usual) || { text: "", by: "" };
     last = chosen.text;
     return { text: chosen.text, note: chosen.by };
   };

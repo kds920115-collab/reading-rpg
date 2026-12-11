@@ -35,8 +35,9 @@
   --sky: #48a0f8;        /* 경험치 */
   --sky-lite: #90c8f8;
   --sky-deep: #2068c8;
-  --berry: #e84838;      /* 종료, 초기화 */
+  --berry: #e84838;      /* 종료, 초기화, 가장 드문 등급 */
   --berry-deep: #a82820;
+  --plum: #a070e8;       /* 드문 등급 */
   --fog: #c0c8b8;        /* 눌린 면, 꺼진 버튼 */
   --fog-lite: #e0e8d8;   /* 빈 칸 */
   --fog-deep: #808878;
@@ -72,7 +73,7 @@ body {
   overscroll-behavior: none;
 }
 
-p, h2, ol { margin: 0; padding: 0; }
+p, h2, h3, ol, ul { margin: 0; padding: 0; }
 
 button, input, select {
   font: inherit;
@@ -99,7 +100,7 @@ input, select { -webkit-user-select: text; user-select: text; }
 }
 
 /* 테두리 그림자는 자리를 차지하지 않으므로, 테두리를 두른 요소는 같은 굵기만큼 바깥 여백을 둡니다. */
-.box, .plate, .chip, .btn, .tile, .field, .portrait, .exp-track, .badge, #player-level, #encounter-tag, #scene-preview {
+.box, .plate, .chip, .btn, .tile, .field, .portrait, .exp-track, .badge, .book-pick, #player-level, #encounter-tag, #scene-preview {
   margin: var(--px);
 }
 
@@ -179,6 +180,10 @@ html.standalone #app { --pt: calc(max(12px, env(safe-area-inset-top)) + 24px); }
   min-width: 0;
 }
 
+/* 이름과, 그 위에 작게 얹는 칭호 */
+.who { min-width: 0; display: grid; }
+#player-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#player-title:not([hidden]) + #player-name { line-height: 32px; }
 #player-name { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
 .status-buttons { flex: none; display: flex; gap: 0; }
 .status-buttons .chip { padding: 0 8px 4px; } /* 버튼 세 개가 한 줄에 들어가도록 조금 좁게 */
@@ -325,6 +330,10 @@ html.standalone #app { --pt: calc(max(12px, env(safe-area-inset-top)) + 24px); }
   line-height: 20px;
 }
 
+/* 읽는 책과 내 책장을 여는 버튼. 몬스터 등장 카드가 떠 있는 동안에는 겹치지 않게 숨깁니다. */
+#btn-books { position: absolute; top: 8px; right: 8px; z-index: 3; }
+#encounter:not([hidden]) ~ #btn-books { visibility: hidden; }
+
 .plate {
   display: grid;
   justify-items: center;
@@ -350,7 +359,11 @@ html.standalone #app { --pt: calc(max(12px, env(safe-area-inset-top)) + 24px); }
 
 #encounter-name { font-weight: 700; overflow-wrap: anywhere; word-break: keep-all; }
 
-#encounter-tag {
+/* 꼬리표: 새로 만났는지·레벨이 올랐는지와, 드문 등급이면 그 등급 */
+.encounter-tags { display: flex; justify-content: center; gap: 4px; }
+.encounter-tags:not(:has(> :not([hidden]))) { display: none; }
+
+#encounter-tag, #encounter-tier, .tag {
   padding: 0 8px;
   box-shadow: var(--frame);
   font-size: var(--t1);
@@ -358,8 +371,14 @@ html.standalone #app { --pt: calc(max(12px, env(safe-area-inset-top)) + 24px); }
   line-height: 20px;
 }
 
+#encounter-tier, .tag { margin: var(--px); } /* 테두리 굵기만큼의 바깥 여백 */
 #encounter-tag.new { background: var(--sun); }
 #encounter-tag.up { background: var(--sky); }
+
+/* 등급의 색. 맨 위 등급(흔함)은 표시하지 않고, 그 아래로 갈수록 드문 등급입니다. 이름은 언제나 글자로 함께 적습니다. */
+.tier[data-tier="1"] { background: var(--sky-lite); }
+.tier[data-tier="2"] { background: var(--plum); }
+.tier[data-tier="3"] { background: var(--berry); }
 
 /* 몬스터 그림 칸. 그림(img)을 불러오면 기본 그림(.critter)은 숨깁니다. */
 .portrait {
@@ -375,6 +394,8 @@ html.standalone #app { --pt: calc(max(12px, env(safe-area-inset-top)) + 24px); }
 }
 
 .portrait.small { width: 56px; height: 56px; }
+.portrait.large { width: 144px; height: 144px; }
+.portrait.unknown { color: var(--fog-deep); font-size: var(--t4); font-weight: 700; line-height: 1; }
 
 .portrait.bare {
   width: 100%;
@@ -468,10 +489,10 @@ html.standalone #app { --pt: calc(max(12px, env(safe-area-inset-top)) + 24px); }
 .sheet-head h2 { font-size: var(--t2); font-weight: 700; line-height: 36px; }
 #dex-count { font-variant-numeric: tabular-nums; }
 
-/* 도감: 누른 칸의 이름과 기록 */
+/* 도감 목록 위의 안내 칸: 등급마다 몇 마리를 만났는지 */
 #dex-detail {
   flex: none;
-  min-height: 80px;
+  min-height: 56px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -542,6 +563,46 @@ html.standalone #app { --pt: calc(max(12px, env(safe-area-inset-top)) + 24px); }
 
 .tile[aria-pressed="true"] { background: var(--sky-lite); }
 .tile[aria-pressed="true"] .tile-no { background: none; }
+
+/* 드문 등급의 몬스터는 칸의 오른쪽 위 모서리에 등급 색을 칠합니다. */
+.tile-tier {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 12px;
+  height: 12px;
+  box-shadow: -4px 0 0 0 var(--ink), 0 4px 0 0 var(--ink);
+}
+
+/* 도감: 한 마리 자세히 보기. 위에 그림과 이름, 그 아래에 설명과 기록을 한 줄씩 적습니다. */
+#dex-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px;
+}
+
+.dex-page-head { display: flex; align-items: center; gap: 16px; }
+.dex-page-id { min-width: 0; display: grid; gap: 4px; }
+#dex-page-no { color: var(--mute); font-variant-numeric: tabular-nums; }
+#dex-page-name { margin: 0; font-size: var(--t2); font-weight: 700; line-height: 32px; overflow-wrap: anywhere; word-break: keep-all; }
+.dex-page-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.dex-page-tags:not(:has(> :not([hidden]))) { display: none; }
+#dex-page-level { background: var(--sun); font-variant-numeric: tabular-nums; }
+#dex-page-desc { line-height: 32px; word-break: keep-all; overflow-wrap: anywhere; }
+
+.facts { margin: 0; display: grid; }
+.facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 2px dashed var(--fog); }
+.facts > div:last-child { border-bottom: 0; }
+.facts dt { flex: none; color: var(--mute); font-size: var(--t1); }
+.facts dd { margin: 0; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; word-break: keep-all; }
+
+#dex-nav { flex: none; display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 4px; }
 
 /* 독서 기록: 요약 네 칸 */
 .stats { margin: 0; display: grid; grid-template-columns: 1fr 1fr; }
@@ -619,6 +680,76 @@ html.standalone #app { --pt: calc(max(12px, env(safe-area-inset-top)) + 24px); }
 .day-session { color: var(--mute); font-size: var(--t1); line-height: 16px; }
 #records-empty { margin: 4px; color: var(--mute); }
 
+/* ── 책: 읽는 중인 책과 내 책장 ─────────────────────────── */
+
+/* 두 화면을 오가는 버튼. 고른 쪽이 노랗게 켜집니다. */
+.tabs { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.chip[aria-selected="true"] { --face: var(--sun); --lip: var(--sun-deep); }
+
+#reading-list, #shelf-list { list-style: none; }
+#reading-list:empty { display: none; }
+#shelf-list { margin: 0 4px; }
+
+/* 책마다 고르는 버튼과 그 책의 [완독] [고치기]를 한 묶음으로 두고, 묶음 사이에 점선을 긋습니다. */
+.book { display: grid; gap: 4px; padding: 8px 0 12px; border-bottom: 2px dashed var(--fog); }
+.book:first-child { padding-top: 0; }
+
+/* 책 한 권: 누르면 지금 읽는 책으로 고릅니다. 고른 책은 노랗게 켜지고 꼬리표가 붙습니다. */
+.book-pick {
+  width: calc(100% - 8px);
+  padding: 8px 12px 12px;
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  background: var(--paper);
+  box-shadow: inset 0 -4px 0 0 var(--fog), var(--frame);
+  text-align: left;
+  cursor: pointer;
+}
+
+.book-pick:active { transform: translateY(2px); box-shadow: var(--frame); }
+.book-pick[aria-pressed="true"] { background: var(--sun); box-shadow: inset 0 -4px 0 0 var(--sun-deep), var(--frame); }
+.book-pick[aria-pressed="true"]:active { box-shadow: var(--frame); }
+.book-now { margin: 4px 4px 4px 4px; background: var(--paper); }
+.book-title { font-weight: 700; line-height: 32px; overflow-wrap: anywhere; word-break: keep-all; }
+.book-sub { color: var(--mute); font-size: var(--t1); line-height: 16px; overflow-wrap: anywhere; word-break: keep-all; font-variant-numeric: tabular-nums; }
+.book-pick[aria-pressed="true"] .book-sub { color: var(--ink); }
+.book-actions { display: flex; justify-content: flex-end; gap: 4px; }
+#btn-book-none { margin-top: 12px; }
+#btn-book-add { margin-top: 12px; }
+
+/* 내 책장: 완독한 책을 한 줄씩 */
+.shelf-book {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 6px 0 8px;
+  border-bottom: 2px dashed var(--fog);
+}
+
+.shelf-book:last-child { border-bottom: 0; }
+.shelf-text { min-width: 0; display: grid; }
+
+/* 책 등록과 고치기 */
+#book-form-title { font-size: var(--t2); font-weight: 700; line-height: 36px; }
+#book-form .choices { margin-top: 8px; }
+
+/* 완독 확인 창: 책 화면 위에 어둡게 덮고 가운데에 띄웁니다. */
+#book-confirm {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(24 16 24 / 0.6);
+}
+
+#book-confirm .box { width: calc(100% - 8px); max-width: 360px; padding: 16px 16px 20px; display: grid; gap: 8px; box-shadow: var(--frame), 0 8px 0 0 rgb(24 16 24 / 0.3); }
+#book-confirm-text { word-break: keep-all; overflow-wrap: anywhere; }
+#book-confirm-sub { color: var(--mute); }
+
 /* 설정 */
 .sheet-body {
   min-height: 0;
@@ -629,6 +760,21 @@ html.standalone #app { --pt: calc(max(12px, env(safe-area-inset-top)) + 24px); }
 }
 
 .sheet-body label, .sheet-label { margin-top: 8px; font-weight: 700; }
+.section { display: grid; gap: 4px; }
+
+/* 설정: 칭호 목록. 눌러서 펼쳐 봅니다. */
+#title-box { margin: 4px; }
+#title-box summary { padding: 4px 0; color: var(--mute); font-size: var(--t1); line-height: 20px; list-style: none; cursor: pointer; }
+#title-box summary::-webkit-details-marker { display: none; }
+#title-box summary::after { content: " ▼"; }
+#title-box[open] summary::after { content: " ▲"; }
+#title-list { margin: 0; padding: 0; list-style: none; }
+#title-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; padding: 4px 0 6px; border-bottom: 2px dashed var(--fog); }
+#title-list li:last-child { border-bottom: 0; }
+.title-name { font-weight: 700; line-height: 32px; word-break: keep-all; }
+#title-list li:not(.earned) .title-name { color: var(--fog-deep); }
+.title-mark { font-size: var(--t1); font-weight: 700; line-height: 16px; }
+.title-how { grid-column: 1 / -1; color: var(--mute); font-size: var(--t1); line-height: 16px; }
 
 /* 장면 미리보기: 그림 한 장 전체를 2배로 보여 줍니다. */
 #scene-preview {

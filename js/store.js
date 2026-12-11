@@ -7,11 +7,14 @@
 //   totalMs: 누적 독서 시간(ms). 경험치와 레벨은 이 값에서 계산합니다.
 //   level:   이미 레벨업 이벤트를 치른 레벨
 //   session: 진행 중인 독서 (timer.js 참고)
-//   dex:     { [몬스터 id]: { level, caughtAt, meets } }
+//   dex:     { [몬스터 id]: { level, caughtAt, meets, lastAt } }  lastAt 은 마지막으로 만난 시각
 //   history: [{ start, end, ms }]  끝낸 독서 기록(최근 1000번)
 //   days:    { "2026-12-10": ms }  날짜별 독서 시간. history 에서 밀려난 오래된 날도 여기에는 남습니다.
+//   titles:  { earned: { [칭호 id]: 얻은 시각 }, current: 이름 위에 걸어 둔 칭호 id 또는 null(자동) }
+//   books:   읽는 책과 내 책장 (books.js 참고)
 // }
 
+import { blankBooks, repairBooks } from "./books.js";
 import { dayKey } from "./format.js";
 
 export function blankState(name) {
@@ -24,6 +27,8 @@ export function blankState(name) {
     dex: {},
     history: [],
     days: {},
+    titles: { earned: {}, current: null },
+    books: blankBooks(0),
   };
 }
 
@@ -58,6 +63,7 @@ export function repair(data, name) {
         level: entry.level,
         caughtAt: num(entry.caughtAt, null),
         meets: Number.isInteger(entry.meets) && entry.meets >= 1 ? entry.meets : entry.level,
+        lastAt: num(entry.lastAt, null), // 이 값을 적기 전에 만난 몬스터는 비어 있습니다.
       };
     }
   }
@@ -83,6 +89,16 @@ export function repair(data, name) {
       s.days[key] = (s.days[key] || 0) + record.ms;
     }
   }
+
+  if (data.titles && typeof data.titles === "object") {
+    for (const [id, at] of Object.entries(data.titles.earned || {})) {
+      if (Number.isFinite(at) && at > 0) s.titles.earned[id] = at;
+    }
+    if (typeof data.titles.current === "string" && s.titles.earned[data.titles.current]) s.titles.current = data.titles.current;
+  }
+
+  // 책 정보가 없는 옛 기록은 빈 책장으로 시작하고, 그때까지 읽은 시간은 어느 책에도 넣지 않습니다.
+  s.books = repairBooks(data.books, s.totalMs);
   return s;
 }
 

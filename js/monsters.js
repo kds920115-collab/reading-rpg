@@ -4,10 +4,28 @@
 //   id     도감 번호. 기록이 이 번호에 연결됩니다.
 //   name   화면에 나오는 이름
 //   image  그림 주소. 인터넷 주소(https://...)나 index.html 기준 경로(assets/monsters/001.png)
+// 아래 네 가지는 적지 않아도 됩니다.
+//   desc   도감에 나오는 설명 한두 줄
+//   info   도감에 한 줄씩 더 적을 내용. { "사는 곳": "책장 맨 위 칸", "좋아하는 것": "오래된 종이 냄새" } (여덟 줄까지)
+//   rarity 등급. data/traits.js 의 등급 id (적으면 traits.js 의 번호보다 먼저 씁니다)
+//   time   나타나는 때. data/traits.js 의 때 id, 또는 "any"(언제나)
 
 import { CONFIG } from "../data/config.js";
 
-/** 읽어 온 내용을 [{ id, name, image }] 로 정리합니다. 쓸 수 없는 항목은 건너뜁니다. */
+/** info 를 [[이름, 내용], ...] 으로 정리합니다. { 이름: 내용 } 과 [[이름, 내용]] 두 가지 모양을 받습니다. */
+function infoRows(info) {
+  const pairs = Array.isArray(info) ? info : info && typeof info === "object" ? Object.entries(info) : [];
+  const rows = [];
+  for (const pair of pairs) {
+    if (!Array.isArray(pair) || pair.length < 2) continue;
+    const label = String(pair[0] ?? "").trim();
+    const value = typeof pair[1] === "string" || typeof pair[1] === "number" ? String(pair[1]).trim() : "";
+    if (label && value && rows.length < 8) rows.push([label, value]);
+  }
+  return rows;
+}
+
+/** 읽어 온 내용을 [{ id, name, image, desc, info, rarity, time }] 로 정리합니다. 쓸 수 없는 항목은 건너뜁니다. */
 export function normalize(data) {
   const rows = Array.isArray(data) ? data : Array.isArray(data?.monsters) ? data.monsters : null;
   if (!rows) throw new Error("목록이 [ ... ] 모양이 아닙니다");
@@ -23,8 +41,8 @@ export function normalize(data) {
     }
     seen.add(id);
     const name = typeof row.name === "string" && row.name.trim() ? row.name.trim() : `몬스터 ${id}`;
-    const image = typeof row.image === "string" ? row.image.trim() : "";
-    list.push({ id, name, image });
+    const word = (value) => (typeof value === "string" ? value.trim() : "");
+    list.push({ id, name, image: word(row.image), desc: word(row.desc), info: infoRows(row.info), rarity: word(row.rarity), time: word(row.time) });
   }
   list.sort((a, b) => a.id - b.id);
   return { list, skipped };
@@ -32,7 +50,7 @@ export function normalize(data) {
 
 /** monsters.json을 읽지 못했을 때 쓰는 임시 목록 */
 export function fallbackList(count) {
-  return Array.from({ length: count }, (_, i) => ({ id: i + 1, name: `몬스터 ${i + 1}`, image: "" }));
+  return Array.from({ length: count }, (_, i) => ({ id: i + 1, name: `몬스터 ${i + 1}`, image: "", desc: "", info: [], rarity: "", time: "" }));
 }
 
 /**

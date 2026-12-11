@@ -3,9 +3,10 @@
 import { CONFIG } from "../data/config.js";
 import { MESSAGES } from "../data/messages.js";
 import { backupFileName, backupText, copyText, readBackup, saveFile } from "./backup.js";
+import { addBook, bookLine, cleanBookConfig, creditBooks, currentBook, editBook, finishBook, loadBookConfig, removeBook, selectBook, shelfTotals } from "./books.js";
 import { Dialog } from "./dialog.js";
 import { rollEncounter } from "./encounter.js";
-import { dateText, durationText } from "./format.js";
+import { dateText, durationText, spanText } from "./format.js";
 import { fill } from "./josa.js";
 import { loadMonsters } from "./monsters.js";
 import { askToPersist, isStandalone, startOffline, warmImages } from "./offline.js";
@@ -13,8 +14,11 @@ import { levelInfo } from "./progress.js";
 import { createLinePicker, loadQuotes } from "./quotes.js";
 import { summarize } from "./records.js";
 import { createScene, slotIndex, tierIndex } from "./scene.js";
+import { createSound, loadSoundPref, saveSoundPref } from "./sound.js";
 import { openStore } from "./store.js";
 import * as timer from "./timer.js";
+import { award, cleanTitles, currentTitle, describe, loadTitles, readingStats } from "./titles.js";
+import { createTraits, loadTraits } from "./traits.js";
 import { createUI } from "./ui.js";
 
 // index.html의 "시작하지 못했습니다" 안내를 끕니다.
@@ -32,6 +36,10 @@ let speed = 1; // 1이면 실제 시간. [설정]에서 테스트 배속을 켜�
 let store = openStore(slotKey(), CONFIG.defaultPlayerName);
 let state = store.load();
 let monsters = [];
+let traits = createTraits(null); // 등급과 나타나는 때. data/traits.js 를 읽어 오면 boot 에서 바꿉니다.
+let titles = cleanTitles(null); // 칭호 목록. data/titles.js 를 읽어 오면 boot 에서 바꿉니다.
+let bookCfg = cleanBookConfig(null); // 읽는 책의 등록 한도와 문구. data/books.js 를 읽어 오면 boot 에서 바꿉니다.
+let titleMark = -1; // 칭호 조건을 마지막으로 따져 본 시점(이번 독서의 분)
 let asking = false; // 오래 자리를 비운 시간을 인정할지 묻는 동안 true
 let lastSaveAt = 0;
 let ambientMark = 0; // 독서 문구를 마지막으로 바꾼 시점(이번 독서 시간 기준, ms)
@@ -41,6 +49,10 @@ let resetArmed = null;
 let ticker = null;
 let pendingImport = null; // 불러오기 전에 확인을 기다리는 기록
 let backupNote = "";
+
+// 효과음: 켬/끔은 기록과 따로 저장합니다.
+const prefsKey = `${CONFIG.storageKey}.prefs`;
+const sound = createSound({ enabled: loadSoundPref(prefsKey, true) });
 
 // 장면: 가운데 화면과 [설정]의 미리보기가 같은 장면을 보여 줍니다.
 const scenes = [createScene(ui.el.stage, CONFIG.scene), createScene(ui.el.scenePreview, CONFIG.scene, { zoom: 2 })];
@@ -52,13 +64,15 @@ function slotKey() {
 }
 
 function save() {
+  creditBooks(state); // 지난번 저장 뒤로 늘어난 독서 시간을 지금 고른 책에 넣어 둡니다.
   store.save(state);
   lastSaveAt = Date.now();
 }
 
 function render() {
   const info = levelInfo(state.totalMs / 1000, CONFIG.level);
-  ui.renderStatus({ name: state.player.name, level: info.level, into: info.into, need: info.need });
+  const title = currentTitle(state, titles.list);
+  ui.renderStatus({ name: state.player.name, title: title ? title.name : "", level: info.level, into: info.into, need: info.need });
   ui.renderClock(state.session.sessionMs);
   ui.renderTotals(state.totalMs, monsters.filter((m) => state.dex[m.id]).length, monsters.length);
   ui.renderControls(state.session.status, asking);
@@ -66,26 +80,55 @@ function render() {
   renderScene(info.level);
 }
 
+/** 기기의 지금 시각이 속한 시간대의 id */
+function slotNow() {
+  const slots = CONFIG.scene.slots;
+  return slots[slotIndex(new Date().getHours(), slots)].id;
+}
+
 /** 시간대는 기기의 지금 시각으로, 레벨 구간은 현재 레벨로 정합니다. 미리보기 값이 있으면 그것을 씁니다. */
 function renderScene(level) {
   const cfg = CONFIG.scene;
-  const slot = sceneTest.slot ?? cfg.slots[slotIndex(new Date().getHours(), cfg.slots)].id;
+  const slot = sceneTest.slot ?? slotNow();
   const tier = sceneTest.tier ?? tierIndex(level, cfg.tiers);
   for (const scene of scenes) scene.update({ slot, tier });
 }
 
 // ── 대화창의 대기 문구 ──────────────────────────────────────
+// 읽는 책을 골라 두었으면 책 이름이 들어간 문구를, 아니면 평소 문구를 보여 줍니다.
+
+/** 고른 책이 있고 그 문구가 비어 있지 않으면 책 이름을 넣은 문구를, 아니면 빈 문자열을 돌려줍니다. */
+function bookText(key, values) {
+  const book = currentBook(state);
+  const template = bookCfg.text[key];
+  return book && template ? bookLine(template, book, values) : "";
+}
+
+const idleLine = () => bookText("idle") || MESSAGES.idle;
+const pausedLine = () => bookText("paused") || MESSAGES.paused;
+
+/** 고른 책의 "읽고 있다" 문구들. 고른 책이 없으면 빈 목록 */
+function bookReadingLines() {
+  const book = currentBook(state);
+  return book ? bookCfg.text.reading.map((template) => bookLine(template, book)) : [];
+}
 
 /** 독서 중 문구를 바꿉니다. 몇 번에 한 번은 data/quotes.js 의 글귀가 나옵니다. */
 function showReadingLine() {
-  const line = pickReadingLine();
+  const line = pickReadingLine(bookReadingLines(), dialog.ambient);
   dialog.setAmbient(line.text, line.note);
 }
 
+/** 지금 상태(읽는 중, 일시정지, 시작 전)와 고른 책에 맞는 대기 문구로 맞춥니다. */
 function syncAmbient() {
   const status = state.session.status;
-  if (status === "running") showReadingLine();
-  else dialog.setAmbient(status === "paused" ? MESSAGES.paused : MESSAGES.idle);
+  if (status === "running") {
+    const lines = bookReadingLines();
+    if (lines.length) dialog.setAmbient(lines[0]); // 책을 고른 동안에는 글귀 차례를 기다리지 않고 책 이름부터 보여 줍니다.
+    else showReadingLine();
+  } else {
+    dialog.setAmbient(status === "paused" ? pausedLine() : idleLine());
+  }
   ambientMark = state.session.sessionMs;
 }
 
@@ -134,7 +177,7 @@ function askAway(gap) {
         timer.stopSession(state, now, speed, lastSeen);
         keepAwake(false);
         dialog.say(MESSAGES.awayDropped);
-        dialog.setAmbient(MESSAGES.idle);
+        dialog.setAmbient(idleLine());
       }
       save();
       render();
@@ -149,18 +192,29 @@ function processLevelUps() {
   if (target <= state.level) return;
   const from = state.level;
   const results = [];
+  // 지금 시간대에 나타나는 몬스터가 나옵니다. 테스트 배속 중에는 [설정]의 미리보기에서 고른 시간대를 따릅니다.
+  const slot = speed > 1 && sceneTest.slot ? sceneTest.slot : slotNow();
   while (state.level < target) {
     state.level += 1;
-    const result = rollEncounter(monsters, state.dex, CONFIG.encounter);
+    const result = rollEncounter(monsters, state.dex, CONFIG.encounter, Math.random, Date.now(), { traits, slot });
     if (result) results.push(result);
   }
   announce(from, target, results);
+  grantTitles();
   save();
   warmImages({ sceneCfg: CONFIG.scene, monsters, dex: state.dex });
 }
 
 function announce(from, to, results) {
-  const flash = { onShow: () => ui.flashStatus() };
+  const flash = {
+    onShow: () => {
+      ui.flashStatus();
+      sound.play("levelup");
+    },
+  };
+  // 등급을 나눠 쓸 때만 등급 꼬리표를 붙입니다. 문구(line)가 있는 등급은 눈에 띄게 알립니다.
+  const tierOf = (monster) => (traits.ranked ? traits.tierOf(monster) : null);
+  const special = (tier) => Boolean(tier && tier.line);
 
   // 한 번 오른 경우: 레벨업 → 등장 → 결과 순서로 보여 줍니다.
   if (to - from === 1) {
@@ -168,26 +222,155 @@ function announce(from, to, results) {
     const result = results[0];
     if (!result) return;
     const { monster, isNew, level } = result;
-    dialog.say(fill(MESSAGES.appear, { name: monster.name }), { onShow: () => ui.showEncounter(monster) });
+    const tier = tierOf(monster);
+    dialog.say(fill(MESSAGES.appear, { name: monster.name }), {
+      onShow: () => {
+        ui.showEncounter(monster, null, null, tier);
+        if (special(tier)) sound.play("rare");
+      },
+    });
+    if (isNew && special(tier)) dialog.say(tier.line, { onShow: () => ui.showEncounter(monster, null, null, tier) });
     dialog.say(fill(isNew ? MESSAGES.joined : MESSAGES.grew, { name: monster.name, level }), {
-      onShow: () => ui.showEncounter(monster, level, isNew ? "new" : "up"),
+      onShow: () => {
+        ui.showEncounter(monster, level, isNew ? "new" : "up", tier);
+        sound.play(isNew ? "catch" : "grow");
+      },
     });
     return;
   }
 
   // 화면을 꺼 둔 사이 여러 번 오른 경우: 한 마리에 한 줄, 너무 많으면 요약 한 줄.
   dialog.say(fill(MESSAGES.levelUpMany, { from, to }), flash);
+  const line = ({ monster, isNew, level }) => {
+    const tier = tierOf(monster);
+    dialog.say(fill(isNew ? MESSAGES.joinedShort : MESSAGES.grewShort, { name: monster.name, level }), {
+      onShow: () => {
+        ui.showEncounter(monster, level, isNew ? "new" : "up", tier);
+        sound.play(isNew && special(tier) ? "rare" : isNew ? "catch" : "grow");
+      },
+    });
+  };
   if (results.length > CONFIG.summaryOver) {
     const fresh = results.filter((r) => r.isNew).length;
     const grown = new Set(results.filter((r) => !r.isNew).map((r) => r.monster.id)).size;
     dialog.say(fill(MESSAGES.summary, { fresh, grown }));
+    // 요약에 묻히지 않게, 새로 만난 드문 등급의 몬스터는 따로 한 줄씩(세 마리까지) 알립니다.
+    results.filter((r) => r.isNew && special(tierOf(r.monster))).slice(0, 3).forEach(line);
     return;
   }
-  for (const { monster, isNew, level } of results) {
-    dialog.say(fill(isNew ? MESSAGES.joinedShort : MESSAGES.grewShort, { name: monster.name, level }), {
-      onShow: () => ui.showEncounter(monster, level, isNew ? "new" : "up"),
-    });
+  results.forEach(line);
+}
+
+// ── 칭호 ────────────────────────────────────────────────────
+
+/** 칭호 조건을 따져 새로 얻은 칭호를 기록하고 알립니다. 조건이 없는 칭호는 알리지 않고 줍니다. */
+function grantTitles() {
+  if (!titles.list.length) return;
+  const level = levelInfo(state.totalMs / 1000, CONFIG.level).level;
+  const stats = readingStats(state, { level, monsters, traits, hours: titles.hours });
+  const fresh = award(state, titles.list, stats, Date.now()).filter((title) => Object.keys(title.when).length > 0);
+  if (!fresh.length) return;
+  const cheer = { onShow: () => sound.play("title") };
+  if (fresh.length > 2) dialog.say(fill(titles.lines.many, { count: fresh.length }), cheer);
+  else for (const title of fresh) dialog.say(fill(titles.lines.earned, { name: title.name }), cheer);
+}
+
+/** [설정]의 칭호 칸에 보여 줄 내용 */
+function showTitles() {
+  const earned = state.titles?.earned || {};
+  const tierLabel = (id) => traits.tiers.find((tier) => tier.id === id)?.label || id;
+  ui.renderTitles({
+    rows: titles.list.map((title) => ({
+      id: title.id,
+      name: title.name,
+      how: describe(title, { hours: titles.hours, tierLabel }),
+      earnedAt: earned[title.id] || 0,
+    })),
+    current: state.titles?.current || "",
+  });
+}
+
+// ── 읽는 책과 내 책장 ───────────────────────────────────────
+
+/** 책 화면에 보여 줄 내용 */
+function booksView() {
+  const books = state.books;
+  const totals = shelfTotals(state);
+  return {
+    limit: bookCfg.limit,
+    reading: books.current.map((book) => ({
+      id: book.id,
+      title: book.title,
+      author: book.author,
+      ms: book.ms,
+      selected: book.id === books.reading,
+      ask: bookLine(bookCfg.text.confirm, book),
+    })),
+    shelf: [...books.done].reverse().map((book) => ({ id: book.id, title: book.title, author: book.author, ms: book.ms, doneAt: book.doneAt })), // 최근에 완독한 책부터
+    shelfMs: totals.ms,
+  };
+}
+
+/** 방금까지 읽은 시간을, 읽는 책이 바뀌기 전에 지금 고른 책에 넣어 둡니다. */
+function settleBooks() {
+  if (state.session.status === "running") settle();
+  creditBooks(state);
+}
+
+/** 책 기록을 바꾼 뒤: 저장하고, 대화창과 책 화면을 새 내용으로 맞춥니다. */
+function afterBookChange() {
+  save();
+  syncAmbient();
+  ui.renderBooks(booksView());
+  render();
+}
+
+function openBooks() {
+  settleBooks();
+  ui.openBooks(booksView());
+}
+
+/** 지금 읽을 책을 고릅니다. id 가 null 이면 책을 고르지 않고 읽습니다. 고르면 책 화면을 닫아, 대화창에서 바로 확인할 수 있게 합니다. */
+function onBookSelect(id) {
+  settleBooks();
+  if (!selectBook(state, id)) return;
+  ui.closeBooks();
+  afterBookChange();
+}
+
+/** 책을 등록하거나(id 가 null) 제목과 작가를 고칩니다. 결과 { ok, reason } 를 돌려줍니다. */
+function onBookSave(id, fields) {
+  settleBooks();
+  let result;
+  if (id == null) {
+    result = addBook(state, fields, { limit: bookCfg.limit, now: Date.now() });
+    // 고른 책이 없을 때 등록한 책은 바로 지금 읽는 책이 됩니다.
+    if (result.ok && !currentBook(state)) selectBook(state, result.book.id);
+  } else {
+    result = editBook(state, id, fields);
   }
+  if (result.ok) afterBookChange();
+  return { ok: result.ok, reason: result.reason || "" };
+}
+
+function onBookRemove(id) {
+  settleBooks();
+  if (removeBook(state, id)) afterBookChange();
+}
+
+/** 완독: 책을 내 책장으로 옮기고, 책 화면을 닫은 뒤 대화창에서 알립니다. */
+function onBookFinish(id) {
+  settleBooks();
+  const done = finishBook(state, id, Date.now());
+  if (!done) return;
+  ui.closeBooks();
+  dialog.say(bookLine(bookCfg.text.finished, done, { time: spanText(done.ms) }), {
+    onShow: () => {
+      ui.flashStatus();
+      sound.play("finish");
+    },
+  });
+  afterBookChange();
 }
 
 // ── 화면 꺼짐 방지 ──────────────────────────────────────────
@@ -221,12 +404,15 @@ async function keepAwake(on) {
 function doStart() {
   if (asking) return;
   const now = Date.now();
-  if (timer.startSession(state, now)) dialog.setAmbient(MESSAGES.start);
-  else if (timer.resumeSession(state, now)) dialog.setAmbient(MESSAGES.resumed);
+  // 읽는 책을 골라 두었으면 시작하자마자 그 책을 읽고 있다고 보여 줍니다.
+  const [reading] = bookReadingLines();
+  if (timer.startSession(state, now)) dialog.setAmbient(reading || MESSAGES.start);
+  else if (timer.resumeSession(state, now)) dialog.setAmbient(reading || MESSAGES.resumed);
   else return;
   ambientMark = state.session.sessionMs;
   restartTicker(); // 누른 순간부터 1초 간격으로 맞춥니다.
   keepAwake(true);
+  sound.play("start");
   save();
   render();
 }
@@ -234,8 +420,9 @@ function doStart() {
 function doPause() {
   if (state.session.status !== "running" || !settle()) return;
   timer.pauseSession(state, Date.now(), speed);
-  dialog.setAmbient(MESSAGES.paused);
+  dialog.setAmbient(pausedLine());
   keepAwake(false);
+  sound.play("pause");
   save();
   render();
 }
@@ -245,10 +432,17 @@ function doStop() {
   if (status === "idle" || asking) return;
   if (status === "running" && !settle()) return;
   const record = timer.stopSession(state, Date.now(), speed);
+  creditBooks(state); // 이번 독서의 시간이 고른 책에 모두 더해지게 합니다.
   processLevelUps();
   keepAwake(false);
+  sound.play("stop");
   dialog.say(record.ms >= 1000 ? fill(MESSAGES.stopped, { time: durationText(record.ms) }) : MESSAGES.stoppedShort);
-  dialog.setAmbient(MESSAGES.idle);
+  // 읽는 책을 골라 두었으면 그 책을 지금까지 읽은 시간을 덧붙입니다.
+  const book = currentBook(state);
+  const bookTotal = book && record.ms >= 1000 ? bookText("total", { time: spanText(book.ms) }) : "";
+  if (bookTotal) dialog.say(bookTotal);
+  grantTitles(); // 끝낸 독서로 채운 조건(읽은 날, 이어서 읽은 날 등)을 따집니다.
+  dialog.setAmbient(idleLine());
   save();
   render();
 }
@@ -273,8 +467,10 @@ function switchSpeed(next) {
   if (speed > 1) timer.abandonSession(state); // 지난 테스트의 진행 상태는 이어받지 않습니다.
   asking = false;
   ui.hideEncounter();
-  dialog.clear(MESSAGES.idle);
+  dialog.clear(idleLine());
   dialog.say(speed > 1 ? fill(MESSAGES.testOn, { speed }) : MESSAGES.testOff);
+  grantTitles();
+  showTitles();
   syncAmbient();
   pendingImport = null;
   showBackup(speed > 1 ? MESSAGES.backupNeedsReal : lastExportNote());
@@ -355,8 +551,10 @@ function applyImport() {
   save();
   ui.hideEncounter();
   ui.closeSettings();
-  dialog.clear(MESSAGES.idle);
+  dialog.clear(idleLine());
   dialog.say(MESSAGES.imported);
+  grantTitles();
+  save();
   ui.el.backupText.value = "";
   showBackup(lastExportNote());
   render();
@@ -381,8 +579,10 @@ function onResetClick() {
   asking = false;
   ui.hideEncounter();
   ui.closeSettings();
-  dialog.clear(MESSAGES.idle);
+  dialog.clear(idleLine());
   dialog.say(MESSAGES.reset);
+  grantTitles();
+  save();
   render();
 }
 
@@ -391,6 +591,12 @@ function onResetClick() {
 function tick() {
   if (settle()) {
     rotateAmbient();
+    // 읽는 동안 채워지는 조건(누적 시간, 한 번에 읽은 시간)은 1분에 한 번 따집니다.
+    const minute = Math.floor(state.session.sessionMs / 60000);
+    if (minute !== titleMark) {
+      titleMark = minute;
+      grantTitles();
+    }
     if (Date.now() - lastSaveAt >= CONFIG.saveEverySec * 1000) save();
   }
   render();
@@ -407,7 +613,7 @@ function bind() {
   ui.el.btnStop.addEventListener("click", doStop);
   ui.dialog.box.addEventListener("click", () => dialog.tap());
 
-  ui.el.btnDex.addEventListener("click", () => ui.openDex(monsters, state.dex));
+  ui.el.btnDex.addEventListener("click", () => ui.openDex(monsters, state.dex, traits));
   // 기록 화면. 파일을 나눠 올리는 동안 옛 index.html 이 남아 있어도 앱이 멈추지 않게, 버튼이 있을 때만 연결합니다.
   if (ui.el.btnRecords && ui.el.records) {
     ui.el.btnRecords.addEventListener("click", () => {
@@ -418,7 +624,42 @@ function bind() {
   }
   ui.el.btnDexClose.addEventListener("click", () => ui.closeDex());
 
-  ui.el.btnSettings.addEventListener("click", () => ui.openSettings({ name: state.player.name, speed }));
+  // 책 화면. 옛 index.html 이 남아 있는 동안에는 버튼이 없으므로 연결하지 않습니다.
+  if (ui.el.btnBooks && ui.el.books) {
+    ui.onBooks({ onSelect: onBookSelect, onSave: onBookSave, onRemove: onBookRemove, onFinish: onBookFinish });
+    ui.el.btnBooks.addEventListener("click", openBooks);
+    ui.el.btnBooksClose.addEventListener("click", () => ui.closeBooks());
+  }
+
+  ui.el.btnSettings.addEventListener("click", () => {
+    showTitles();
+    ui.renderSound(sound.enabled);
+    ui.openSettings({ name: state.player.name, speed });
+  });
+  // 칭호와 효과음 칸. 파일을 나눠 올리는 동안 옛 index.html 이 남아 있어도 앱이 멈추지 않게, 칸이 있을 때만 연결합니다.
+  if (ui.el.selectTitle) {
+    ui.el.selectTitle.addEventListener("change", () => {
+      state.titles.current = ui.el.selectTitle.value || null;
+      save();
+      render();
+    });
+  }
+  if (ui.el.soundChoice) {
+    ui.el.soundChoice.addEventListener("click", (event) => {
+      const chip = event.target.closest("[data-value]");
+      if (!chip) return;
+      const on = chip.dataset.value === "on";
+      sound.setEnabled(on);
+      saveSoundPref(prefsKey, on);
+      ui.renderSound(on);
+      if (on) {
+        sound.unlock();
+        sound.play("levelup"); // 켜면 어떤 소리인지 한 번 들려줍니다.
+      }
+    });
+  }
+  // 브라우저는 화면을 누르기 전에는 소리를 막으므로, 누를 때마다 소리 장치를 깨워 둡니다.
+  for (const type of ["click", "touchend", "keydown"]) document.addEventListener(type, () => sound.unlock(), { capture: true, passive: true });
   ui.el.btnSettingsClose.addEventListener("click", () => {
     disarmReset();
     if (pendingImport) {
@@ -458,6 +699,8 @@ function bind() {
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && ui.closeAnySheet()) disarmReset();
+    if (event.key === "ArrowLeft") ui.turnDexPage(-1);
+    if (event.key === "ArrowRight") ui.turnDexPage(1);
   });
 
   // 화면이 가려지기 직전에 정산하고 저장해 둡니다. 다시 보이면 그동안의 시간을 반영합니다.
@@ -477,14 +720,22 @@ function bind() {
 }
 
 async function boot() {
-  const [loaded, quotes] = await Promise.all([loadMonsters(), loadQuotes()]);
+  const [loaded, quotes, traitsFile, titlesFile, booksFile] = await Promise.all([loadMonsters(), loadQuotes(), loadTraits(), loadTitles(), loadBookConfig()]);
   monsters = loaded.list;
+  traits = createTraits(traitsFile, monsters);
+  titles = titlesFile;
+  bookCfg = booksFile;
   pickReadingLine = createLinePicker(MESSAGES.reading, quotes);
   bind();
   if (loaded.error) dialog.say(fill(MESSAGES.loadFailed, { reason: loaded.error }));
   if (quotes.error) dialog.say(`quotes.js를 읽지 못했다. (${quotes.error}) 글귀 없이 진행한다.`);
+  if (traitsFile.error) dialog.say(`traits.js를 읽지 못했다. (${traitsFile.error}) 등급 없이 진행한다.`);
+  if (titlesFile.error) dialog.say(`titles.js를 읽지 못했다. (${titlesFile.error}) 칭호 없이 진행한다.`);
+  if (booksFile.error) dialog.say(`books.js를 읽지 못했다. (${booksFile.error}) 기본 문구로 진행한다.`);
   if (!store.persistent) dialog.say(MESSAGES.noStorage);
   processLevelUps();
+  grantTitles(); // 이미 쌓인 기록으로 얻을 수 있는 칭호를 줍니다.
+  save();
   syncAmbient();
   if (state.session.status === "running") keepAwake(true);
   tick();
