@@ -12,9 +12,11 @@
 //   days:    { "2026-12-10": ms }  날짜별 독서 시간. history 에서 밀려난 오래된 날도 여기에는 남습니다.
 //   titles:  { earned: { [칭호 id]: 얻은 시각 }, current: 이름 위에 걸어 둔 칭호 id 또는 null(자동) }
 //   books:   읽는 책과 내 책장 (books.js 참고)
+//   meet:    { countedMs, streak }  몬스터 만남. countedMs 는 만남으로 이미 친 누적 시간, streak 은 이미 만난 몬스터가 연달아 나온 횟수
 // }
 
 import { blankBooks, repairBooks } from "./books.js";
+import { blankMeet, repairMeet } from "./encounter.js";
 import { dayKey } from "./format.js";
 
 export function blankState(name) {
@@ -29,6 +31,7 @@ export function blankState(name) {
     days: {},
     titles: { earned: {}, current: null },
     books: blankBooks(0),
+    meet: blankMeet(0),
   };
 }
 
@@ -99,6 +102,8 @@ export function repair(data, name) {
 
   // 책 정보가 없는 옛 기록은 빈 책장으로 시작하고, 그때까지 읽은 시간은 어느 책에도 넣지 않습니다.
   s.books = repairBooks(data.books, s.totalMs);
+  // 만남 정보가 없는 옛 기록은 지금부터 세기 시작합니다(지난 시간으로 몬스터가 한꺼번에 쏟아지지 않게).
+  s.meet = repairMeet(data.meet, s.totalMs);
   return s;
 }
 

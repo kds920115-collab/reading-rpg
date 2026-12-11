@@ -13,10 +13,11 @@ export const CONFIG = {
   level: { firstMin: 5, stepMin: 2, capMin: 30 },
 
   // ── 몬스터 등장 ───────────────────────────────────────
-  // 레벨이 오를 때마다 한 번 등장합니다.
+  // 레벨과 상관없이 읽은 시간 everyMin 분마다 한 번 등장합니다(일시정지한 동안은 세지 않습니다).
   //   mode "fixed"   : newRate 확률로 아직 없는 몬스터, 나머지는 보유 몬스터의 레벨 +1
   //   mode "uniform" : 전체에서 완전 랜덤. 이미 있는 몬스터가 나오면 레벨 +1
-  encounter: { mode: "fixed", newRate: 0.6 },
+  //   pityAfter      : 이미 만난 몬스터가 이만큼 연달아 나오면 다음에는 꼭 새 몬스터. 0이면 끕니다.
+  encounter: { everyMin: 20, mode: "fixed", newRate: 0.7, pityAfter: 3 },
 
   // ── 몬스터 데이터 ─────────────────────────────────────
   monstersUrl: "data/monsters.json",
@@ -26,7 +27,7 @@ export const CONFIG = {
   ambientIntervalSec: 150, // 독서 중 문구가 바뀌는 간격(초)
   eventAutoAdvanceSec: 6, // 이벤트 문구가 저절로 넘어가는 시간(초). 0이면 눌러야 넘어갑니다.
   typeSpeedMs: 30, // 한 글자씩 찍히는 간격(ms). 0이면 한 번에 표시합니다.
-  summaryOver: 4, // 한꺼번에 이보다 많이 레벨이 오르면 한 줄 요약으로 알립니다.
+  summaryOver: 4, // 화면을 꺼 둔 사이 이보다 많이 몬스터를 만났으면 한 줄 요약으로 알립니다.
 
   // ── 장면 ──────────────────────────────────────────────
   // 장면의 그림은 모두 같은 크기(canvas)의 투명 PNG이고, 같은 자리에 겹쳐 놓습니다.

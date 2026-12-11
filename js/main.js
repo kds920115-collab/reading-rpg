@@ -5,7 +5,7 @@ import { MESSAGES } from "../data/messages.js";
 import { backupFileName, backupText, copyText, readBackup, saveFile } from "./backup.js";
 import { addBook, bookLine, cleanBookConfig, creditBooks, currentBook, editBook, finishBook, loadBookConfig, removeBook, selectBook, shelfTotals } from "./books.js";
 import { Dialog } from "./dialog.js";
-import { rollEncounter } from "./encounter.js";
+import { meetDue } from "./encounter.js";
 import { dateText, durationText, spanText } from "./format.js";
 import { fill } from "./josa.js";
 import { loadMonsters } from "./monsters.js";
@@ -186,23 +186,22 @@ function askAway(gap) {
   render();
 }
 
-/** 누적 시간으로 계산한 레벨이 저장된 레벨보다 높으면, 오른 만큼 몬스터 등장을 치릅니다. */
+/**
+ * 누적 시간으로 계산한 레벨이 저장된 레벨보다 높으면 레벨업을 알리고,
+ * 그와 따로 읽은 시간이 만남 간격(config.js 의 encounter.everyMin)을 채울 때마다 몬스터를 만나게 합니다.
+ */
 function processLevelUps() {
   const target = levelInfo(state.totalMs / 1000, CONFIG.level).level;
-  if (target <= state.level) return;
   const from = state.level;
-  const results = [];
+  if (target > from) state.level = target;
   // 지금 시간대에 나타나는 몬스터가 나옵니다. 테스트 배속 중에는 [설정]의 미리보기에서 고른 시간대를 따릅니다.
   const slot = speed > 1 && sceneTest.slot ? sceneTest.slot : slotNow();
-  while (state.level < target) {
-    state.level += 1;
-    const result = rollEncounter(monsters, state.dex, CONFIG.encounter, Math.random, Date.now(), { traits, slot });
-    if (result) results.push(result);
-  }
-  announce(from, target, results);
+  const results = meetDue(state, monsters, CONFIG.encounter, { now: Date.now(), traits, slot });
+  if (target <= from && !results.length) return;
+  announce(from, Math.max(from, target), results);
   grantTitles();
   save();
-  warmImages({ sceneCfg: CONFIG.scene, monsters, dex: state.dex });
+  if (results.length) warmImages({ sceneCfg: CONFIG.scene, monsters, dex: state.dex });
 }
 
 function announce(from, to, results) {
@@ -216,17 +215,18 @@ function announce(from, to, results) {
   const tierOf = (monster) => (traits.ranked ? traits.tierOf(monster) : null);
   const special = (tier) => Boolean(tier && tier.line);
 
-  // 한 번 오른 경우: 레벨업 → 등장 → 결과 순서로 보여 줍니다.
-  if (to - from === 1) {
-    dialog.say(fill(MESSAGES.levelUp, { level: to }), flash);
-    const result = results[0];
-    if (!result) return;
-    const { monster, isNew, level } = result;
+  // 레벨업은 문구와 소리로만 알립니다.
+  if (to - from === 1) dialog.say(fill(MESSAGES.levelUp, { level: to }), flash);
+  else if (to - from > 1) dialog.say(fill(MESSAGES.levelUpMany, { from, to }), flash);
+
+  // 한 마리를 만난 경우: 등장 → 결과 순서로 보여 줍니다.
+  if (results.length === 1) {
+    const { monster, isNew, level } = results[0];
     const tier = tierOf(monster);
     dialog.say(fill(MESSAGES.appear, { name: monster.name }), {
       onShow: () => {
         ui.showEncounter(monster, null, null, tier);
-        if (special(tier)) sound.play("rare");
+        sound.play(special(tier) ? "rare" : "encounter");
       },
     });
     if (isNew && special(tier)) dialog.say(tier.line, { onShow: () => ui.showEncounter(monster, null, null, tier) });
@@ -238,9 +238,10 @@ function announce(from, to, results) {
     });
     return;
   }
+  if (!results.length) return;
 
-  // 화면을 꺼 둔 사이 여러 번 오른 경우: 한 마리에 한 줄, 너무 많으면 요약 한 줄.
-  dialog.say(fill(MESSAGES.levelUpMany, { from, to }), flash);
+  // 화면을 꺼 둔 사이 여러 번 만난 경우: 한 마리에 한 줄, 너무 많으면 요약 한 줄.
+  dialog.say(fill(MESSAGES.metMany || "그동안 몬스터를 {count}번 만났다!", { count: results.length }));
   const line = ({ monster, isNew, level }) => {
     const tier = tierOf(monster);
     dialog.say(fill(isNew ? MESSAGES.joinedShort : MESSAGES.grewShort, { name: monster.name, level }), {
