@@ -41,6 +41,7 @@ const APP_FILES = [
   "data/messages.js",
   "data/monsters.json",
   "data/quotes.js",
+  "data/status.js",
   "data/titles.js",
   "data/traits.js",
   "assets/fonts/Galmuri11.woff2",

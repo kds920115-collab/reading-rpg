@@ -11,7 +11,7 @@ import { fill } from "./josa.js";
 import { loadMonsters } from "./monsters.js";
 import { askToPersist, isStandalone, startOffline, warmImages } from "./offline.js";
 import { levelInfo } from "./progress.js";
-import { createLinePicker, loadQuotes } from "./quotes.js";
+import { cleanStatus, createRotation, fallbackOrder, loadQuotes, loadStatus } from "./quotes.js";
 import { summarize } from "./records.js";
 import { createScene, slotIndex, tierIndex } from "./scene.js";
 import { createSound, loadSoundPref, saveSoundPref } from "./sound.js";
@@ -43,7 +43,8 @@ let titleMark = -1; // 칭호 조건을 마지막으로 따져 본 시점(이번
 let asking = false; // 오래 자리를 비운 시간을 인정할지 묻는 동안 true
 let lastSaveAt = 0;
 let ambientMark = 0; // 독서 문구를 마지막으로 바꾼 시점(이번 독서 시간 기준, ms)
-let pickReadingLine = createLinePicker(MESSAGES.reading, { list: [], every: 0 }); // 글귀를 읽어 오면 boot 에서 바꿉니다.
+let status = cleanStatus(null); // 독서 중 문구의 간격과 차례. data/status.js 를 읽어 오면 boot 에서 바꿉니다.
+let nextReadingLine = createRotation({ ...status, small: MESSAGES.reading }, { list: [] }); // 글귀를 읽어 오면 boot 에서 바꿉니다.
 let wakeLock = null;
 let resetArmed = null;
 let ticker = null;
@@ -113,9 +114,9 @@ function bookReadingLines() {
   return book ? bookCfg.text.reading.map((template) => bookLine(template, book)) : [];
 }
 
-/** 독서 중 문구를 바꿉니다. 몇 번에 한 번은 data/quotes.js 의 글귀가 나옵니다. */
+/** 독서 중 문구를 data/status.js 의 차례(읽는 상태, 명언, 시덥지 않은 문구)대로 바꿉니다. */
 function showReadingLine() {
-  const line = pickReadingLine(bookReadingLines(), dialog.ambient);
+  const line = nextReadingLine(bookReadingLines(), dialog.ambient);
   dialog.setAmbient(line.text, line.note);
 }
 
@@ -123,9 +124,8 @@ function showReadingLine() {
 function syncAmbient() {
   const status = state.session.status;
   if (status === "running") {
-    const lines = bookReadingLines();
-    if (lines.length) dialog.setAmbient(lines[0]); // 책을 고른 동안에는 글귀 차례를 기다리지 않고 책 이름부터 보여 줍니다.
-    else showReadingLine();
+    nextReadingLine.restart(); // 다시 보일 때(새로고침, 책 바꾸기)는 읽는 상태부터 보여 줍니다.
+    showReadingLine();
   } else {
     dialog.setAmbient(status === "paused" ? pausedLine() : idleLine());
   }
@@ -133,7 +133,7 @@ function syncAmbient() {
 }
 
 function rotateAmbient() {
-  if (state.session.sessionMs - ambientMark < CONFIG.ambientIntervalSec * 1000) return;
+  if (state.session.sessionMs - ambientMark < status.everySec * 1000) return;
   ambientMark = state.session.sessionMs;
   showReadingLine();
 }
@@ -409,6 +409,7 @@ function doStart() {
   if (timer.startSession(state, now)) dialog.setAmbient(reading || MESSAGES.start);
   else if (timer.resumeSession(state, now)) dialog.setAmbient(reading || MESSAGES.resumed);
   else return;
+  nextReadingLine.skipFirst(reading); // 시작 문구를 첫 차례(읽는 상태)로 치고, 2분 뒤에는 다음 차례로 넘어갑니다.
   ambientMark = state.session.sessionMs;
   restartTicker(); // 누른 순간부터 1초 간격으로 맞춥니다.
   keepAwake(true);
@@ -720,17 +721,23 @@ function bind() {
 }
 
 async function boot() {
-  const [loaded, quotes, traitsFile, titlesFile, booksFile] = await Promise.all([loadMonsters(), loadQuotes(), loadTraits(), loadTitles(), loadBookConfig()]);
+  const [loaded, quotes, traitsFile, titlesFile, booksFile, statusFile] = await Promise.all([loadMonsters(), loadQuotes(), loadTraits(), loadTitles(), loadBookConfig(), loadStatus()]);
   monsters = loaded.list;
   traits = createTraits(traitsFile, monsters);
   titles = titlesFile;
   bookCfg = booksFile;
-  pickReadingLine = createLinePicker(MESSAGES.reading, quotes);
+  status = statusFile.missing
+    ? // status.js 를 읽지 못하면 예전처럼 config.js 의 간격과 quotes.js 의 QUOTE_EVERY 를 따릅니다.
+      { ...statusFile, everySec: CONFIG.ambientIntervalSec, order: fallbackOrder(quotes.every), reading: MESSAGES.reading }
+    : statusFile;
+  // 시덥지 않은 문구를 모두 지웠으면 예전 독서 문구(messages.js)로 채웁니다.
+  nextReadingLine = createRotation({ ...status, small: status.small.length ? status.small : MESSAGES.reading }, quotes);
   bind();
   if (loaded.error) dialog.say(fill(MESSAGES.loadFailed, { reason: loaded.error }));
   if (quotes.error) dialog.say(`quotes.js를 읽지 못했다. (${quotes.error}) 글귀 없이 진행한다.`);
   if (traitsFile.error) dialog.say(`traits.js를 읽지 못했다. (${traitsFile.error}) 등급 없이 진행한다.`);
   if (titlesFile.error) dialog.say(`titles.js를 읽지 못했다. (${titlesFile.error}) 칭호 없이 진행한다.`);
+  if (statusFile.error) dialog.say(`status.js를 읽지 못했다. (${statusFile.error}) 예전 순서로 진행한다.`);
   if (booksFile.error) dialog.say(`books.js를 읽지 못했다. (${booksFile.error}) 기본 문구로 진행한다.`);
   if (!store.persistent) dialog.say(MESSAGES.noStorage);
   processLevelUps();
