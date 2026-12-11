@@ -3,7 +3,7 @@
 //   sky      창밖 하늘          시간대에 따라 바뀜
 //   library  도서관 배경        시간대에 따라 바뀜(기본은 한 장을 같이 씀)
 //   props    소품(쌓인 책)      레벨 구간에 따라 바뀜
-//   char     캐릭터             독서 중에는 두 그림을 번갈아, 그 밖에는 쉬는 그림
+//   char     캐릭터             독서 중에는 두 그림을 번갈아, 그 밖에는 쉬는 그림. 레벨 구간에 character 가 있으면 그 그림
 //   tint     색감               시간대의 색을 도서관·소품·캐릭터에 곱함(하늘은 빼고)
 //   glow     빛                 시간대에 따라 얹는 그림(밤의 독서등 불빛)
 //
@@ -32,6 +32,15 @@ export function tierIndex(level, tiers) {
 }
 
 const cssUrl = (path) => (path ? `url(${JSON.stringify(path)})` : "none");
+
+/** 구간의 캐릭터 그림. 구간에 character 가 없거나 잘못 적혔으면 기본 캐릭터를 씁니다. */
+export function tierCharacter(cfg, tier) {
+  const own = cfg.tiers[tier]?.character;
+  const usable = own && typeof own.rest === "string" && Array.isArray(own.read) && own.read.length && own.read.every((p) => typeof p === "string");
+  const pick = usable ? own : cfg.character;
+  const [readA, readB] = pick.read;
+  return { rest: pick.rest, readA, readB: readB ?? readA };
+}
 
 /**
  * root 안에 장면의 겹을 만들고, 장면을 바꾸는 update 를 돌려줍니다.
@@ -62,12 +71,6 @@ export function createScene(root, cfg, { zoom = null } = {}) {
   fit();
   if (!zoom && typeof ResizeObserver === "function") new ResizeObserver(fit).observe(root);
 
-  // 캐릭터 그림은 장면이 바뀌어도 그대로입니다.
-  const [readA, readB] = cfg.character.read;
-  layer["char-rest"].style.backgroundImage = cssUrl(cfg.character.rest);
-  layer["char-a"].style.backgroundImage = cssUrl(readA);
-  layer["char-b"].style.backgroundImage = cssUrl(readB ?? readA);
-
   let shown = "";
   return {
     /** @param slot 시간대 id("day" 등)  @param tier 레벨 구간 순번(0부터) */
@@ -79,6 +82,10 @@ export function createScene(root, cfg, { zoom = null } = {}) {
       layer.sky.style.backgroundImage = cssUrl(cfg.sky[slot]);
       layer.library.style.backgroundImage = cssUrl(library);
       layer.props.style.backgroundImage = cssUrl(cfg.tiers[tier]?.props);
+      const character = tierCharacter(cfg, tier);
+      layer["char-rest"].style.backgroundImage = cssUrl(character.rest);
+      layer["char-a"].style.backgroundImage = cssUrl(character.readA);
+      layer["char-b"].style.backgroundImage = cssUrl(character.readB);
       layer.glow.style.backgroundImage = cssUrl(cfg.glow[slot]);
       // 색감은 도서관 그림이 칠해진 자리에만 입혀서, 창밖 하늘은 물들지 않게 합니다.
       layer.tint.style.backgroundColor = cfg.tint[slot] || "transparent";

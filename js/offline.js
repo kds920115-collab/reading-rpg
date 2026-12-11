@@ -56,6 +56,7 @@ export async function warmImages({ sceneCfg, monsters, dex }) {
       ...sceneCfg.tiers.map((tier) => tier.props),
       sceneCfg.character.rest,
       ...sceneCfg.character.read,
+      ...sceneCfg.tiers.flatMap((tier) => (tier.character ? [tier.character.rest, ...(tier.character.read || [])] : [])),
     ];
     const same = new Set();
     const outside = new Set();

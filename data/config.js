@@ -62,11 +62,18 @@ export const CONFIG = {
     glow: { day: "", dusk: "", night: "assets/background/lamp_glow.png" },
 
     // 레벨 구간: from 레벨부터 그 구간의 소품(쌓인 책)을 보여 줍니다.
+    // character 를 적은 구간은 그 캐릭터 그림을, 적지 않은 구간은 아래 기본 character 를 씁니다.
+    // 그림은 모두 장면과 같은 정사각형이어야 합니다(128×128, 또는 256×256처럼 같은 비율로 키운 것).
     tiers: [
       { from: 1, props: "assets/props/books_1.png" },
       { from: 5, props: "assets/props/books_2.png" },
       { from: 15, props: "assets/props/books_3.png" },
       { from: 30, props: "assets/props/books_4.png" },
+      { from: 50, props: "assets/props/books_5.png" },
+      { from: 75, props: "assets/props/books_6.png" },
+      { from: 200, props: "assets/props/books_7.png" },
+      // 구간에 캐릭터를 따로 쓰고 싶으면 이렇게 적습니다.
+      // { from: 300, props: "assets/props/books_7.png", character: { rest: "assets/character/새_rest.png", read: ["assets/character/새_read_1.png", "assets/character/새_read_2.png"] } },
     ],
 
     // 캐릭터: 독서 중에는 read 의 두 그림을 번갈아 보여 주고, 그 밖에는 rest 를 보여 줍니다.
