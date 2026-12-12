@@ -1,6 +1,7 @@
 // 가운데 장면. 같은 크기의 그림 여러 장을 겹쳐서 한 장면을 만듭니다.
 //
 //   sky      창밖 하늘          시간대에 따라 바뀜
+//   weather  창밖 날씨          구름, 비, 눈, 번개, 밤의 별빛(js/weatherfx.js). 도서관 그림 아래에 있어 창문으로만 보임
 //   library  도서관 배경        시간대에 따라 바뀜(기본은 한 장을 같이 씀)
 //   props    소품(쌓인 책)      레벨 구간에 따라 바뀜
 //   char     캐릭터             그림 한 장마다 겹을 하나씩 두고, 지금 보여 줄 그림의 겹만 켬. 레벨 구간에 character 가 있으면 그 그림
@@ -9,6 +10,8 @@
 //   fx       머리 위 효과       졸 때 떠오르는 글자, 기뻐할 때의 말풍선
 //
 // 어떤 파일을 쓸지는 data/config.js 의 scene 에 있고, 캐릭터가 언제 어떤 그림을 보일지는 js/motion.js 가 정합니다.
+
+import { createWeatherLayer, openArea } from "./weatherfx.js";
 
 const LAYERS = ["sky", "library", "props", "tint", "glow"];
 
@@ -114,6 +117,13 @@ export function createScene(root, cfg, { zoom = null, cover = null } = {}) {
   const emoteText = document.createElement("b");
   emote.append(emoteText);
   fx.append(zzz, emote);
+
+  // 창밖 날씨: 하늘 바로 위, 도서관 그림 바로 아래
+  const weatherCanvas = document.createElement("canvas");
+  weatherCanvas.className = "layer-weather";
+  weatherCanvas.setAttribute("aria-hidden", "true");
+  const weather = createWeatherLayer(weatherCanvas, cfg.canvas);
+  made.splice(1, 0, weatherCanvas);
 
   root.prepend(...made, fx); // 꼬리표나 발견 카드처럼 이미 있는 요소는 그림 위에 남습니다.
   root.classList.add("stage");
@@ -241,8 +251,53 @@ export function createScene(root, cfg, { zoom = null, cover = null } = {}) {
     }
   }
 
+  // 창문 자리: 도서관 그림에서 비어 있는 곳. 그림을 바꾸면 자리도 저절로 따라갑니다.
+  const windows = new Map(); // 그림 경로 → 자리 또는 null
+  let windowFor = "";
+  function findWindow(src) {
+    windowFor = src || "";
+    const full = { x: 0, y: 0, w: cfg.canvas.width, h: cfg.canvas.height };
+    const apply = (found) => {
+      if (windowFor !== (src || "")) return; // 그사이 다른 그림으로 바뀌었다
+      if (!found) {
+        weather.set({ area: full });
+        return;
+      }
+      // 그림이 장면보다 크거나 작게 그려졌으면 장면의 점 좌표로 맞춥니다(그림은 가운데 아래에 맞춰 놓입니다).
+      const kx = cfg.canvas.width / found.scaleW;
+      const ky = cfg.canvas.height / found.scaleH;
+      weather.set({ area: { x: Math.floor(found.x * kx), y: Math.floor(found.y * ky), w: Math.ceil(found.w * kx), h: Math.ceil(found.h * ky) } });
+    };
+    if (!src) return apply(null);
+    if (windows.has(src)) return apply(windows.get(src));
+    const img = new Image();
+    img.onload = () => {
+      const found = openArea(img);
+      windows.set(src, found);
+      apply(found);
+      onWeatherChange();
+    };
+    img.onerror = () => {
+      windows.set(src, null);
+      apply(null);
+    };
+    img.src = src;
+  }
+  let onWeatherChange = () => {};
+
   let shown = "";
   return {
+    /** 창밖 날씨 겹(js/weatherfx.js). 그리는 박자는 바깥에서 맞춥니다. */
+    weather,
+    /** 날씨를 바꿉니다. */
+    setWeather(state) {
+      weather.set({ weather: state });
+      root.dataset.weather = state;
+    },
+    /** 창문 자리를 새로 찾았을 때 부를 함수(다시 그리게) */
+    onWeather(fn) {
+      onWeatherChange = fn;
+    },
     /** @param slot 시간대 id("day" 등)  @param tier 레벨 구간 순번(0부터) */
     update({ slot, tier }) {
       const key = `${slot}|${tier}`;
@@ -260,6 +315,8 @@ export function createScene(root, cfg, { zoom = null, cover = null } = {}) {
       layer.tint.style.setProperty("mask-image", cssUrl(library));
       root.dataset.slot = slot;
       root.dataset.tier = String(tier + 1);
+      weather.set({ slot });
+      findWindow(library);
       drawn = "";
       draw();
     },

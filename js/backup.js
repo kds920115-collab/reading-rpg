@@ -4,11 +4,16 @@ import { repair } from "./store.js";
 
 const APP_TAG = "reading-rpg";
 
-/** 내보낼 텍스트를 만듭니다. 진행 중이던 독서는 빼고, 쌓인 기록만 담습니다. */
-export function backupText(state, now = Date.now()) {
+/**
+ * 내보낼 텍스트를 만듭니다. 진행 중이던 독서는 빼고, 쌓인 기록만 담습니다.
+ * settings 는 기록과 함께 옮길 설정입니다(지금은 창밖 날씨 선택 { weather }). 위치나 불러온 날씨는 담지 않습니다.
+ */
+export function backupText(state, now = Date.now(), settings = null) {
   const copy = JSON.parse(JSON.stringify(state));
   copy.session = { status: "idle", startedAt: null, lastCreditAt: null, sessionMs: 0 };
-  return JSON.stringify({ app: APP_TAG, version: 1, exportedAt: new Date(now).toISOString(), state: copy }, null, 2);
+  const out = { app: APP_TAG, version: 1, exportedAt: new Date(now).toISOString(), state: copy };
+  if (settings && typeof settings === "object") out.settings = settings;
+  return JSON.stringify(out, null, 2);
 }
 
 /** 내보내는 파일 이름: reading-rpg-backup-2026-12-10.json */
@@ -20,7 +25,7 @@ export function backupFileName(now = Date.now()) {
 
 /**
  * 백업 텍스트를 읽습니다.
- * @returns { ok: true, state } 또는 { ok: false, reason }
+ * @returns { ok: true, state, settings } 또는 { ok: false, reason }. settings 는 함께 담긴 설정(없으면 빈 객체)
  */
 export function readBackup(text, defaultName) {
   const raw = String(text ?? "").trim();
@@ -36,7 +41,8 @@ export function readBackup(text, defaultName) {
   if (!looksRight) return { ok: false, reason: "이 앱에서 내보낸 기록이 아니다." };
   const state = repair(saved, defaultName);
   state.session = { status: "idle", startedAt: null, lastCreditAt: null, sessionMs: 0 };
-  return { ok: true, state };
+  const settings = data && data.app === APP_TAG && data.settings && typeof data.settings === "object" ? data.settings : {};
+  return { ok: true, state, settings };
 }
 
 /**

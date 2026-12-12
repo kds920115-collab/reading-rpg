@@ -6,7 +6,7 @@ import { backupFileName, backupText, copyText, readBackup, saveFile } from "./ba
 import { addBook, bookLine, cleanBookConfig, creditBooks, currentBook, editBook, finishBook, loadBookConfig, removeBook, selectBook, shelfTotals } from "./books.js";
 import { Dialog } from "./dialog.js";
 import { meetDue } from "./encounter.js";
-import { dateText, durationText, spanText } from "./format.js";
+import { dateText, durationText, spanText, timeText } from "./format.js";
 import { fill } from "./josa.js";
 import { loadLibrary, shelfCounts } from "./library.js";
 import { createMotion } from "./motion.js";
@@ -20,6 +20,8 @@ import { openStore } from "./store.js";
 import * as timer from "./timer.js";
 import { award, cleanTitles, currentTitle, describe, loadTitles, readingStats } from "./titles.js";
 import { createUI } from "./ui.js";
+import { cleanWeatherConfig, createWeather, isChoice, WEATHER_LABELS } from "./weather.js";
+import { createWeatherClock } from "./weatherfx.js";
 
 // index.html의 "시작하지 못했습니다" 안내를 끕니다.
 document.documentElement.dataset.ready = "1";
@@ -48,6 +50,7 @@ let wakeLock = null;
 let resetArmed = null;
 let ticker = null;
 let pendingImport = null; // 불러오기 전에 확인을 기다리는 기록
+let pendingSettings = null; // 그 기록과 함께 백업에 들어 있던 설정(창밖 날씨 선택)
 let backupNote = "";
 
 // 효과음: 켬/끔은 기록과 따로 저장합니다.
@@ -118,6 +121,53 @@ function syncMotion() {
 
 const covered = () => sheets.some((sheet) => !sheet.hidden);
 
+// ── 창밖 날씨 ───────────────────────────────────────────────
+// 자동이면 지금 있는 곳의 날씨(js/weather.js), 아니면 [설정]에서 고른 날씨를 두 장면의 창밖에 그립니다(js/weatherfx.js).
+const weatherCfg = cleanWeatherConfig(CONFIG.weather);
+let weatherBusy = false;
+const weatherClock = createWeatherClock(
+  [
+    { layer: scenes[0].weather, shown: () => document.visibilityState !== "hidden" && !covered() },
+    { layer: scenes[1].weather, shown: () => document.visibilityState !== "hidden" && !ui.el.settings.hidden },
+  ],
+  { calm },
+);
+for (const scene of scenes) scene.onWeather(() => weatherClock.wake());
+const weather = createWeather({ key: `${CONFIG.storageKey}.weather`, cfg: CONFIG.weather, onChange: showWeather });
+
+/** 고른 날씨나 불러온 날씨를 장면과 꼬리표, [설정]의 날씨 칸에 보여 줍니다. */
+function showWeather(view = weather.view()) {
+  for (const scene of scenes) scene.setWeather(view.state);
+  weatherClock.wake();
+  const night = ui.el.stage.dataset.slot === "night";
+  const label = WEATHER_LABELS[view.state];
+  const fallback = WEATHER_LABELS[weatherCfg.fallback];
+  let note = MESSAGES.weatherManual;
+  if (view.mode === "auto") {
+    if (weatherBusy && view.source === "default") note = MESSAGES.weatherLoading;
+    else if (view.source === "live" || view.source === "saved") note = fill(view.source === "live" ? MESSAGES.weatherLive : MESSAGES.weatherSaved, { time: timeText(view.at), min: weatherCfg.cacheMin });
+    else note = fill({ denied: MESSAGES.weatherDenied, nolocation: MESSAGES.weatherNoLocation, offline: MESSAGES.weatherOffline }[view.reason] || MESSAGES.weatherFailed, { fallback });
+  }
+  ui.renderWeather({
+    text: `${view.mode === "auto" ? "자동" : "수동"}·${label}`,
+    icon: view.state === "clear" && night ? "moon" : view.state,
+    choice: view.choice,
+    note,
+    busy: weatherBusy,
+  });
+}
+
+/** 자동이면 날씨를 불러옵니다(저장해 둔 날씨가 아직 쓸 만하면 그대로). force 는 [다시 확인]을 누른 경우 */
+function refreshWeather(force = false) {
+  if (weather.choice !== "auto") return;
+  weatherBusy = true;
+  showWeather();
+  weather.refresh({ force }).finally(() => {
+    weatherBusy = false;
+    showWeather();
+  });
+}
+
 /** 기쁜 일(found 작품 발견, levelup 레벨업, done 완독)에 캐릭터가 잠깐 기뻐합니다. 창이 장면을 덮고 있으면 닫힐 때 보여 줍니다. */
 function cheer(kind) {
   if (covered()) {
@@ -146,7 +196,9 @@ function renderScene(level) {
   const cfg = CONFIG.scene;
   const slot = sceneTest.slot ?? slotNow();
   const tier = sceneTest.tier ?? tierIndex(level, cfg.tiers);
+  const before = ui.el.stage.dataset.slot;
   for (const scene of scenes) scene.update({ slot, tier });
+  if (ui.el.stage.dataset.slot !== before) showWeather(); // 밤이 되면 별빛과 꼬리표의 달
 }
 
 // ── 대화창의 대기 문구 ──────────────────────────────────────
@@ -565,7 +617,7 @@ function showBackup(note) {
 function prepareExport() {
   if (state.session.status === "running") settle();
   save();
-  const text = backupText(state, Date.now());
+  const text = backupText(state, Date.now(), { weather: weather.choice });
   ui.el.backupText.value = text;
   try {
     localStorage.setItem(exportedKey, String(Date.now()));
@@ -594,10 +646,12 @@ function offerImport(text) {
   const result = readBackup(text, CONFIG.defaultPlayerName);
   if (!result.ok) {
     pendingImport = null;
+    pendingSettings = null;
     showBackup(result.reason);
     return;
   }
   pendingImport = result.state;
+  pendingSettings = result.settings;
   const count = Object.keys(result.state.dex).length;
   const level = levelInfo(result.state.totalMs / 1000, CONFIG.level).level;
   showBackup(fill(MESSAGES.importFound, { level, time: durationText(result.state.totalMs), count }));
@@ -613,6 +667,11 @@ function applyImport() {
   keepAwake(false);
   state = pendingImport;
   pendingImport = null;
+  if (pendingSettings && isChoice(pendingSettings.weather)) {
+    weather.setChoice(pendingSettings.weather); // 백업에 들어 있던 창밖 날씨 선택
+    refreshWeather();
+  }
+  pendingSettings = null;
   asking = false;
   save();
   ui.hideEncounter();
@@ -724,6 +783,23 @@ function bind() {
       }
     });
   }
+  // 창밖 날씨: 고르기, 다시 확인, 장면의 꼬리표
+  if (ui.el.weatherChoice) {
+    ui.el.weatherChoice.addEventListener("click", (event) => {
+      const chip = event.target.closest("[data-value]");
+      if (!chip || !isChoice(chip.dataset.value)) return;
+      weather.setChoice(chip.dataset.value);
+      refreshWeather();
+      showWeather();
+    });
+    ui.el.btnWeatherRefresh.addEventListener("click", () => refreshWeather(true));
+  }
+  if (ui.el.weatherBadge) {
+    ui.el.weatherBadge.addEventListener("click", () => {
+      ui.el.btnSettings.click();
+      ui.showWeatherSettings();
+    });
+  }
   // 브라우저는 화면을 누르기 전에는 소리를 막으므로, 누를 때마다 소리 장치를 깨워 둡니다.
   for (const type of ["click", "touchend", "keydown"]) document.addEventListener(type, () => sound.unlock(), { capture: true, passive: true });
   // 단추를 누르면 짧은 클릭음. 제 소리가 따로 있는 단추(시작·일시정지·종료, 완독, 효과음 켜기)와 대화창 넘기기는 뺍니다.
@@ -788,11 +864,16 @@ function bind() {
       tick();
       if (state.session.status === "running") keepAwake(true);
       runMotion(); // 가려져 있던 동안 멈춘 캐릭터의 움직임을 이어 갑니다.
+      weatherClock.wake();
+      refreshWeather(); // 오래 떠나 있었으면 날씨를 새로 불러옵니다.
     }
   });
   // 창이 닫혀 장면이 다시 보이면, 가려져 있어 보여 주지 못한 반응을 보여 줍니다.
   if (typeof MutationObserver === "function") {
-    const watcher = new MutationObserver(cheerIfUncovered);
+    const watcher = new MutationObserver(() => {
+      cheerIfUncovered();
+      weatherClock.wake(); // 창이 닫히거나 열리면 날씨를 그릴 장면이 바뀝니다.
+    });
     for (const sheet of sheets) watcher.observe(sheet, { attributes: true, attributeFilter: ["hidden"] });
   }
   window.addEventListener("pagehide", () => {
@@ -833,6 +914,13 @@ async function boot() {
     if (ready) warmImages({ sceneCfg: CONFIG.scene, works });
   });
   askToPersist();
+
+  // 창밖 날씨: 저장해 둔 날씨가 있으면 바로 쓰고, 없거나 오래됐으면 불러옵니다. 앱을 켜 두는 동안에는 5분마다 확인합니다.
+  showWeather();
+  refreshWeather();
+  setInterval(() => {
+    if (document.visibilityState !== "hidden") refreshWeather();
+  }, 5 * 60000);
 }
 
 boot();

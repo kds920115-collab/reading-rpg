@@ -35,6 +35,30 @@ function fillRarity(tag, work, always = false) {
   else delete tag.dataset.rarity;
 }
 
+// 창밖 날씨 꼬리표의 7×7 점 그림. 글자마다 색이 하나씩입니다.
+const ICON_COLORS = { y: "#e8a020", m: "#d8b848", c: "#8a96a8", d: "#5c6678", b: "#3878d0", s: "#4aa0e0", l: "#f0c020" };
+const ICONS = {
+  clear: ["...y...", ".y...y.", "..yyy..", "y.yyy.y", "..yyy..", ".y...y.", "...y..."],
+  moon: ["..mmm..", ".mm....", "mm.....", "mm.....", "mm.....", ".mm....", "..mmm.."],
+  cloudy: [".......", "..cc...", ".cccc..", ".ccccc.", "ccccccc", ".......", "......."],
+  rain: ["..dd...", ".dddd..", "ddddddd", ".......", ".b..b..", "b..b..b", "......."],
+  snow: ["...s...", ".s.s.s.", "..sss..", "sss.sss", "..sss..", ".s.s.s.", "...s..."],
+  storm: ["..dd...", ".dddd..", "ddddddd", "...l...", "..ll...", "...l...", "..l...."],
+};
+
+/** 점 그림을 SVG 로(흐려지지 않게 crispEdges) */
+export function pixelIcon(name) {
+  const rows = ICONS[name] || ICONS.clear;
+  let rects = "";
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const color = ICON_COLORS[row[x]];
+      if (color) rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${color}"/>`;
+    }
+  });
+  return `<svg viewBox="0 0 7 7" width="14" height="14" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
+}
+
 export function createUI() {
   const el = {
     app: $("app"),
@@ -62,6 +86,11 @@ export function createUI() {
     btnSettings: $("btn-settings"),
     testBadge: $("test-badge"),
     sceneBadge: $("scene-badge"),
+    weatherBadge: $("weather-badge"),
+    weatherBadgeText: $("weather-badge-text"),
+    weatherChoice: $("weather-choice"),
+    weatherNote: $("weather-note"),
+    btnWeatherRefresh: $("btn-weather-refresh"),
     stage: $("stage"),
     scenePreview: $("scene-preview"),
     testSlot: $("test-slot"),
@@ -903,6 +932,40 @@ export function createUI() {
 
     closeSettings() {
       closeSheet(el.settings);
+    },
+
+    /**
+     * 창밖 날씨의 꼬리표와 [설정]의 날씨 칸. 옛 index.html 이 남아 있는 동안에는 칸이 없으므로 건너뜁니다.
+     * @param text  꼬리표 글자(예: "자동·비")
+     * @param icon  그림 이름(clear, moon, cloudy, rain, snow, storm)
+     * @param choice 고른 것(auto, clear, ...)
+     * @param note  [설정]의 안내 문장
+     * @param busy  불러오는 중이면 true
+     */
+    renderWeather({ text, icon, choice, note, busy = false }) {
+      if (el.weatherBadge) {
+        el.weatherBadgeText.textContent = text;
+        el.weatherBadge.setAttribute("aria-label", `창밖 날씨 ${text}`);
+        const holder = el.weatherBadge.querySelector(".weather-icon");
+        if (holder && holder.dataset.icon !== icon) {
+          holder.dataset.icon = icon;
+          holder.innerHTML = pixelIcon(icon);
+        }
+      }
+      if (el.weatherChoice) {
+        for (const chip of el.weatherChoice.children) chip.setAttribute("aria-pressed", String(chip.dataset.value === choice));
+      }
+      if (el.weatherNote) el.weatherNote.textContent = note;
+      if (el.btnWeatherRefresh) {
+        el.btnWeatherRefresh.parentElement.hidden = choice !== "auto"; // 고른 날씨면 [다시 확인] 줄을 통째로 숨깁니다.
+        el.btnWeatherRefresh.disabled = busy;
+      }
+    },
+
+    /** [설정]을 열고 날씨 칸이 보이게 내립니다. */
+    showWeatherSettings() {
+      const target = $("label-weather");
+      if (target) target.scrollIntoView({ block: "start" });
     },
 
     /** 열려 있는 창(서고, 기록, 책, 설정)이 있으면 닫고 true 를 돌려줍니다. */

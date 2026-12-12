@@ -303,6 +303,18 @@ html.turned #app {
   pointer-events: none;
 }
 
+/* 창밖 날씨: 장면 그림과 같은 크기의 캔버스(128×128)를 정수배로 키웁니다. 도서관 그림 아래에 있어 창문으로만 보입니다. */
+.layer-weather {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: calc(var(--canvas-w) * var(--zoom) * 1px);
+  height: calc(var(--canvas-h) * var(--zoom) * 1px);
+  margin-left: calc(var(--canvas-w) * var(--zoom) * -0.5px);
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
 /* 색감: 도서관 그림이 칠해진 자리에만 시간대의 색을 곱합니다. */
 .layer-tint {
   mix-blend-mode: multiply;
@@ -441,6 +453,30 @@ html.turned #app {
   font-weight: 700;
   line-height: 20px;
 }
+
+/* 창밖 날씨 꼬리표: 작은 점 그림과 "자동·비" 같은 글자. 누르면 [설정]의 날씨 칸이 열립니다.
+   작품 발견 카드가 떠 있는 동안에는 겹치지 않게 숨깁니다. */
+.weather-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: var(--px);
+  padding: 0 6px 0 4px;
+  border: 0;
+  border-radius: 0;
+  background: var(--paper);
+  box-shadow: var(--frame);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t1);
+  font-weight: 700;
+  line-height: 20px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.weather-icon svg { display: block; width: 14px; height: 14px; }
+.sheet-body .small a { color: inherit; text-decoration: underline; }
+.stage:has(#encounter:not([hidden])) .weather-badge { visibility: hidden; }
 
 /* 읽는 책과 내 책장을 여는 버튼. 몬스터 등장 카드가 떠 있는 동안에는 겹치지 않게 숨깁니다. */
 #btn-books { position: absolute; top: 8px; right: 8px; z-index: 3; }

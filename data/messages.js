@@ -77,6 +77,16 @@ export const MESSAGES = {
 
   // 오프라인 준비 ([설정]의 맨 아래 안내)
   offlineReady: "인터넷 없이도 열 수 있게 앱 파일을 기기에 저장해 두었다.",
+
+  // 창밖 날씨([설정]의 날씨 칸). {time} 은 불러온 시각, {min} 은 다시 불러오는 간격, {fallback} 은 기본 날씨(맑음)
+  weatherLive: "{time}에 불러온 지금 날씨다. {min}분마다 새로 불러온다.",
+  weatherSaved: "{time}에 불러온 날씨다. {min}분마다 새로 불러온다.",
+  weatherLoading: "날씨를 불러오는 중이다.",
+  weatherDenied: "위치 권한이 없어 {fallback}{으로/로} 보여 준다. 아이폰 설정에서 위치를 허용한 뒤 [다시 확인]을 누르면 된다.",
+  weatherNoLocation: "위치를 찾지 못해 {fallback}{으로/로} 보여 준다.",
+  weatherOffline: "인터넷에 이어져 있지 않아 {fallback}{으로/로} 보여 준다.",
+  weatherFailed: "날씨를 불러오지 못해 {fallback}{으로/로} 보여 준다.",
+  weatherManual: "고른 날씨를 보여 준다. 위치와 날씨는 묻지 않는다.",
   offlinePreparing: "인터넷 없이도 열 수 있게 준비하는 중이다.",
   offlineUnsupported: "이 화면에서는 오프라인 저장을 쓸 수 없다. 호스팅한 주소로 열면 동작한다.",
 };
