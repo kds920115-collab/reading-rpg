@@ -72,7 +72,8 @@ export const CONFIG = {
       { from: 50, props: "assets/props/books_5.png" },
       { from: 75, props: "assets/props/books_6.png" },
       { from: 200, props: "assets/props/books_7.png" },
-      // 구간에 캐릭터를 따로 쓰고 싶으면 이렇게 적습니다.
+      // 구간에 캐릭터를 따로 쓰고 싶으면 이렇게 적습니다. 그 캐릭터의 모션 그림(motions, happy, doze)도 아래 character 처럼 함께 적을 수 있고,
+      // 적지 않으면 그 구간에서는 모션 없이 쉬는 그림과 읽는 그림만 나옵니다.
       // { from: 300, props: "assets/props/books_7.png", character: { rest: "assets/character/새_rest.png", read: ["assets/character/새_read_1.png", "assets/character/새_read_2.png"] } },
     ],
 
@@ -80,7 +81,44 @@ export const CONFIG = {
     character: {
       rest: "assets/character/rest.png",
       read: ["assets/character/read_1.png", "assets/character/read_2.png"],
-      cycleSec: 2.4, // 두 그림을 한 바퀴 도는 시간(초). 앞 그림이 3/4, 뒤 그림이 1/4 동안 보입니다.
+      readSec: 0.6, // 독서 중 두 그림을 바꾸는 간격(초)
+
+      // 모션: [그림, 보여 주는 시간(초)] 을 차례대로 적습니다. 그림 파일이 없는 모션은 건너뜁니다.
+      motions: {
+        // 안경 올리기
+        glasses: [
+          ["assets/character/glasses_1.png", 0.3],
+          ["assets/character/glasses_2.png", 1.0],
+          ["assets/character/glasses_1.png", 0.25],
+        ],
+        // 커피 마시기
+        coffee: [
+          ["assets/character/coffee_1.png", 0.4],
+          ["assets/character/coffee_2.png", 1.2],
+          ["assets/character/coffee_1.png", 0.35],
+        ],
+        // 기지개
+        stretch: [
+          ["assets/character/stretch_1.png", 0.4],
+          ["assets/character/stretch_2.png", 1.5],
+          ["assets/character/stretch_1.png", 0.3],
+        ],
+      },
+      happy: "assets/character/react_happy.png", // 작품 발견·레벨업·완독 때 기뻐하는 그림. 없으면 하던 모습 그대로 통통 튑니다.
+      doze: "assets/character/rest_doze.png", // 일시정지가 길어지면 조는 그림. 없으면 rest 를 씁니다.
+      head: { x: 64, y: 70 }, // 머리 꼭대기 가운데의 자리(그림 왼쪽 위에서 센 점). 말풍선과 조는 글자가 이 위에 뜹니다.
+      zzz: "Z", // 졸 때 머리 위로 떠오르는 글자
+    },
+
+    // 캐릭터가 움직이는 때. 0 으로 두면 그 움직임은 나오지 않습니다.
+    motion: {
+      idle: ["glasses", "coffee"], // 독서 중 번갈아 나오는 모션(위 motions 의 이름). 비우면 나오지 않습니다.
+      idleEverySec: [45, 90], // 독서 중 모션 사이의 간격(초). 이 범위 안에서 그때그때 정합니다.
+      longReadMin: 20, // 쉬지 않고 이만큼(분) 읽을 때마다 기지개 한 번
+      pauseStretchSec: 5, // 일시정지하고 이만큼(초) 지나면 기지개 한 번
+      dozeSec: 15, // 일시정지가 이만큼(초) 이어지면 좁니다
+      happySec: 3, // 작품 발견·레벨업·완독 때 기뻐하는 시간(초)
+      emotes: { found: "!", levelup: "UP!", done: "♪" }, // 그때 머리 위 말풍선의 글자
     },
   },
 

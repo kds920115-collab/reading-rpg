@@ -66,6 +66,7 @@ export function createUI() {
     scenePreview: $("scene-preview"),
     testSlot: $("test-slot"),
     testTier: $("test-tier"),
+    testMotion: $("test-motion"),
     clock: $("clock"),
     totalTime: $("total-time"),
     totalDex: $("total-dex"),
@@ -675,7 +676,7 @@ export function createUI() {
 
     /**
      * [설정]의 장면 미리보기 버튼을 config 값으로 만듭니다.
-     * @param onPick (kind, value) — kind 는 "slot" 또는 "tier", value 가 null 이면 자동
+     * @param onPick (kind, value) — kind 는 "slot", "tier", "motion" 가운데 하나, value 가 null 이면 자동
      */
     buildSceneTest(sceneCfg, onPick) {
       const fill = (group, kind, options) => {
@@ -693,17 +694,24 @@ export function createUI() {
       };
       fill(el.testSlot, "slot", sceneCfg.slots.map((slot) => ({ label: slot.label, value: slot.id })));
       fill(el.testTier, "tier", sceneCfg.tiers.map((tier, i) => ({ label: `Lv.${tier.from}~`, value: i })));
+      // 캐릭터 모션: 고른 것을 되풀이해서 보여 줍니다. 옛 index.html 이 남아 있는 동안에는 칸이 없으므로 건너뜁니다.
+      if (el.testMotion) {
+        const names = { glasses: "안경", coffee: "커피", stretch: "기지개" };
+        const motions = Object.keys(sceneCfg.character.motions || {}).map((name) => ({ label: names[name] || name, value: name }));
+        fill(el.testMotion, "motion", [{ label: "독서", value: "read" }, ...motions, { label: "기쁨", value: "happy" }, { label: "졸음", value: "doze" }]);
+      }
     },
 
     /** 고른 미리보기 값을 버튼과 꼬리표에 표시합니다. null 이면 자동. */
-    renderSceneTest({ slot, tier }) {
+    renderSceneTest({ slot, tier, motion = null }) {
       const mark = (group, value) => {
         const wanted = value === null ? "" : String(value);
         for (const chip of group.children) chip.setAttribute("aria-pressed", String(chip.dataset.value === wanted));
       };
       mark(el.testSlot, slot);
       mark(el.testTier, tier);
-      el.sceneBadge.hidden = slot === null && tier === null;
+      if (el.testMotion) mark(el.testMotion, motion);
+      el.sceneBadge.hidden = slot === null && tier === null && motion === null;
     },
 
     /** 기록 백업 줄의 안내 문구와 "이 기록으로 바꾸기" 확인 버튼 */

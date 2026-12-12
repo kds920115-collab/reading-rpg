@@ -1,6 +1,7 @@
 // 오프라인 준비: 서비스 워커(sw.js)를 등록하고, 필요한 그림을 미리 받아 두게 합니다.
 // 서비스 워커를 쓸 수 없는 곳(파일을 직접 연 경우, 일부 미리보기 화면)에서는 아무 일도 하지 않습니다.
 
+import { characterImages } from "./scene.js";
 
 /** 홈 화면에 추가한 앱으로 열렸는지 */
 export function isStandalone() {
@@ -52,9 +53,7 @@ export async function warmImages({ sceneCfg, works = [] }) {
       ...Object.values(sceneCfg.library),
       ...Object.values(sceneCfg.glow),
       ...sceneCfg.tiers.map((tier) => tier.props),
-      sceneCfg.character.rest,
-      ...sceneCfg.character.read,
-      ...sceneCfg.tiers.flatMap((tier) => (tier.character ? [tier.character.rest, ...(tier.character.read || [])] : [])),
+      ...characterImages(sceneCfg), // 쉬는 그림, 읽는 그림, 모션 그림(기본 캐릭터와 구간마다의 캐릭터)
     ];
     const same = new Set();
     for (const path of [...scene, ...works.map((work) => work.icon)]) {

@@ -95,7 +95,7 @@
       <p class="scene-totals small"><span id="total-time">누적 0초</span><span id="total-dex">서고 0/0</span></p>
     </div>
 
-    <!-- 그림의 겹(하늘, 도서관, 소품, 캐릭터, 색감, 빛)은 js/scene.js 가 이 안에 만듭니다. -->
+    <!-- 그림의 겹(하늘, 도서관, 소품, 캐릭터, 색감, 빛)과 머리 위 효과(말풍선, 조는 글자)는 js/scene.js 가 이 안에 만듭니다. -->
     <div id="stage">
       <div class="stage-badges">
         <span id="test-badge" class="badge" hidden></span>
@@ -286,14 +286,16 @@
       </div>
       <p class="small">레벨이 오르거나 작품을 발견할 때 짧은 소리가 납니다. 아이폰에서는 무음 모드이면 소리가 나지 않습니다.</p>
 
-      <!-- 장면 미리보기: 시간대와 레벨 구간을 골라 배경 변화를 바로 확인합니다. 버튼은 config 의 값으로 만듭니다. -->
+      <!-- 장면 미리보기: 시간대와 레벨 구간, 캐릭터 모션을 골라 바로 확인합니다. 버튼은 config 의 값으로 만듭니다. -->
       <p id="label-preview" class="sheet-label">장면 미리보기</p>
       <div id="scene-preview" role="img" aria-labelledby="label-preview"></div>
       <p id="label-slot" class="small">시간대</p>
       <div id="test-slot" class="choices" role="group" aria-labelledby="label-slot"></div>
       <p id="label-tier" class="small">레벨 구간</p>
       <div id="test-tier" class="choices" role="group" aria-labelledby="label-tier"></div>
-      <p class="small">미리보기는 화면에만 적용되고 레벨과 기록은 바뀌지 않습니다. 앱을 다시 열면 자동으로 돌아갑니다.</p>
+      <p id="label-motion" class="small">캐릭터 모션</p>
+      <div id="test-motion" class="choices" role="group" aria-labelledby="label-motion"></div>
+      <p class="small">미리보기는 화면에만 적용되고 레벨과 기록은 바뀌지 않습니다. 캐릭터 모션은 고른 것을 되풀이해서 보여 줍니다. 앱을 다시 열면 자동으로 돌아갑니다.</p>
 
       <label for="select-speed">테스트 배속</label>
       <span class="select">

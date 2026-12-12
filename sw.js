@@ -23,6 +23,7 @@ const APP_FILES = [
   "js/format.js",
   "js/josa.js",
   "js/library.js",
+  "js/motion.js",
   "js/offline.js",
   "js/progress.js",
   "js/quotes.js",
@@ -62,6 +63,14 @@ const APP_FILES = [
   "assets/character/rest.png",
   "assets/character/read_1.png",
   "assets/character/read_2.png",
+  "assets/character/glasses_1.png",
+  "assets/character/glasses_2.png",
+  "assets/character/coffee_1.png",
+  "assets/character/coffee_2.png",
+  "assets/character/stretch_1.png",
+  "assets/character/stretch_2.png",
+  "assets/character/react_happy.png",
+  "assets/character/rest_doze.png",
 ];
 
 self.addEventListener("install", (event) => {

@@ -9,6 +9,7 @@ import { meetDue } from "./encounter.js";
 import { dateText, durationText, spanText } from "./format.js";
 import { fill } from "./josa.js";
 import { loadLibrary, shelfCounts } from "./library.js";
+import { createMotion } from "./motion.js";
 import { askToPersist, isStandalone, startOffline, warmImages } from "./offline.js";
 import { levelInfo } from "./progress.js";
 import { cleanStatus, createRotation, fallbackOrder, loadQuotes, loadStatus } from "./quotes.js";
@@ -53,12 +54,26 @@ let backupNote = "";
 const prefsKey = `${CONFIG.storageKey}.prefs`;
 const sound = createSound({ enabled: loadSoundPref(prefsKey, true) });
 
-// 장면: 가운데 화면과 [설정]의 미리보기가 같은 장면을 보여 줍니다.
 // 누르면 클릭음 대신 제 소리를 내는 단추
 const OWN_SOUND = "#btn-start, #btn-pause, #btn-stop, #btn-confirm-yes, #sound-choice, #dialog-next";
 
-const scenes = [createScene(ui.el.stage, CONFIG.scene), createScene(ui.el.scenePreview, CONFIG.scene, { zoom: 2 })];
-const sceneTest = { slot: null, tier: null }; // [설정]에서 고른 미리보기 값. null 이면 시각과 레벨을 따릅니다.
+// 장면: 가운데 화면과 [설정]의 미리보기가 같은 장면을 보여 줍니다.
+// 가운데 장면에는 발견 카드가 위쪽을 가릴 때가 있어, 말풍선이 그 뒤에 숨지 않게 카드를 알려 줍니다.
+const scenes = [
+  createScene(ui.el.stage, CONFIG.scene, { cover: () => (ui.el.encounter.hidden ? null : ui.el.encounter) }),
+  createScene(ui.el.scenePreview, CONFIG.scene, { zoom: 2 }),
+];
+const sceneTest = { slot: null, tier: null, motion: null }; // [설정]에서 고른 미리보기 값. null 이면 시각과 레벨, 타이머 상태를 따릅니다.
+
+// 캐릭터의 움직임: 언제 어떤 그림을 보일지는 js/motion.js 가 정하고, 두 장면이 같은 모습을 보여 줍니다.
+// 기기의 "동작 줄이기"가 켜져 있으면 저절로 나오는 모션은 빼고, 상태에 따른 그림만 바꿉니다.
+const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const motion = createMotion({ timing: CONFIG.scene.motion, cast: () => scenes[0].cast(), calm });
+const sheets = [...document.querySelectorAll(".sheet")]; // 화면 전체를 덮는 창(서고, 기록, 책, 설정)
+const CHEER_KEEP_MS = 15000; // 창에 가려 보여 주지 못한 반응은 이 안에 창이 닫히면 보여 줍니다.
+let motionTimer = null;
+let motionStarted = false;
+let pendingCheer = null;
 
 // 테스트 배속 중에는 다른 칸에 저장해서 실제 기록을 건드리지 않습니다.
 function slotKey() {
@@ -80,6 +95,44 @@ function render() {
   ui.renderControls(state.session.status, asking);
   ui.renderTestBadge(speed);
   renderScene(info.level);
+  syncMotion();
+}
+
+// ── 캐릭터의 움직임 ─────────────────────────────────────────
+
+/** 지금 보여 줄 캐릭터의 모습을 두 장면에 그리고, 다음에 바뀔 때에 맞춰 다시 부릅니다. */
+function runMotion() {
+  clearTimeout(motionTimer);
+  if (document.visibilityState === "hidden") return; // 화면이 다시 보이면 이어 갑니다.
+  const { pose, wait } = motion.advance(Date.now());
+  for (const scene of scenes) scene.pose(pose);
+  if (Number.isFinite(wait)) motionTimer = setTimeout(runMotion, Math.max(20, wait));
+}
+
+/** 타이머 상태(읽는 중, 일시정지, 시작 전)가 바뀌었으면 캐릭터의 움직임도 거기에 맞춥니다. */
+function syncMotion() {
+  // 처음 맞출 때 이미 일시정지였다면(멈춰 둔 채 앱을 다시 연 경우) 한참 쉰 것으로 칩니다.
+  if (motion.setStatus(state.session.status, Date.now(), { settled: !motionStarted })) runMotion();
+  motionStarted = true;
+}
+
+const covered = () => sheets.some((sheet) => !sheet.hidden);
+
+/** 기쁜 일(found 작품 발견, levelup 레벨업, done 완독)에 캐릭터가 잠깐 기뻐합니다. 창이 장면을 덮고 있으면 닫힐 때 보여 줍니다. */
+function cheer(kind) {
+  if (covered()) {
+    pendingCheer = { kind, at: Date.now() };
+    return;
+  }
+  pendingCheer = null;
+  if (motion.react(kind, Date.now())) runMotion();
+}
+
+function cheerIfUncovered() {
+  if (!pendingCheer || covered()) return;
+  const { kind, at } = pendingCheer;
+  pendingCheer = null;
+  if (Date.now() - at <= CHEER_KEEP_MS) cheer(kind);
 }
 
 /** 기기의 지금 시각이 속한 시간대의 id */
@@ -207,6 +260,7 @@ function announce(from, to, results) {
     onShow: () => {
       ui.flashStatus();
       sound.play("levelup");
+      cheer("levelup");
     },
   };
   // 등급이 높은 작품을 처음 발견하면 덧붙는 한 줄(messages.js 의 foundRare, foundLegend). 문구가 있는 등급은 소리도 다릅니다.
@@ -227,6 +281,7 @@ function announce(from, to, results) {
         onShow: () => {
           ui.showEncounter(work, count, "up");
           sound.play("grow");
+          cheer("found");
         },
       });
       return;
@@ -235,6 +290,7 @@ function announce(from, to, results) {
       onShow: () => {
         ui.showEncounter(work, null, "new");
         sound.play(extra(work) ? "rare" : "encounter");
+        cheer("found");
       },
     });
     if (extra(work)) dialog.say(extra(work), { onShow: () => ui.showEncounter(work, null, "new") });
@@ -248,12 +304,13 @@ function announce(from, to, results) {
   }
 
   // 화면을 꺼 둔 사이 여러 번 발견한 경우: 한 편에 한 줄, 너무 많으면 요약 한 줄.
-  dialog.say(fill(MESSAGES.foundMany, { count: results.length }));
+  dialog.say(fill(MESSAGES.foundMany, { count: results.length }), { onShow: () => cheer("found") });
   const short = ({ work, isNew, count }) => {
     dialog.say(line(isNew ? MESSAGES.foundShort : MESSAGES.againShort, work, { count }), {
       onShow: () => {
         ui.showEncounter(work, isNew ? null : count, isNew ? "new" : "up");
         sound.play(isNew && extra(work) ? "rare" : isNew ? "catch" : "grow");
+        cheer("found");
       },
     });
   };
@@ -375,6 +432,7 @@ function onBookFinish(id, extra = {}) {
     onShow: () => {
       ui.flashStatus();
       sound.play("finish");
+      cheer("done");
     },
   });
   afterBookChange();
@@ -691,6 +749,10 @@ function bind() {
   ui.buildSceneTest(CONFIG.scene, (kind, value) => {
     sceneTest[kind] = value;
     ui.renderSceneTest(sceneTest);
+    if (kind === "motion") {
+      motion.force(value, Date.now());
+      runMotion();
+    }
     render();
   });
   ui.renderSceneTest(sceneTest);
@@ -725,8 +787,14 @@ function bind() {
     } else {
       tick();
       if (state.session.status === "running") keepAwake(true);
+      runMotion(); // 가려져 있던 동안 멈춘 캐릭터의 움직임을 이어 갑니다.
     }
   });
+  // 창이 닫혀 장면이 다시 보이면, 가려져 있어 보여 주지 못한 반응을 보여 줍니다.
+  if (typeof MutationObserver === "function") {
+    const watcher = new MutationObserver(cheerIfUncovered);
+    for (const sheet of sheets) watcher.observe(sheet, { attributes: true, attributeFilter: ["hidden"] });
+  }
   window.addEventListener("pagehide", () => {
     settle();
     save();

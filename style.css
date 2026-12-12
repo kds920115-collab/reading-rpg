@@ -314,20 +314,112 @@ html.turned #app {
   mask-size: calc(var(--canvas-w) * var(--zoom) * 1px) calc(var(--canvas-h) * var(--zoom) * 1px);
 }
 
-/* 캐릭터: 독서 중에는 두 그림을 번갈아 보여 주고, 시작 전이나 일시정지 중에는 쉬는 그림만 보여 줍니다. */
-.layer-char-a, .layer-char-b { visibility: hidden; }
-#app[data-status="running"] .layer-char-rest { visibility: hidden; }
-#app[data-status="running"] .layer-char-a { visibility: visible; animation: frame-a var(--read-cycle, 2.4s) linear infinite; }
-#app[data-status="running"] .layer-char-b { animation: frame-b var(--read-cycle, 2.4s) linear infinite; }
+/* 캐릭터: 그림 한 장마다 겹을 하나씩 두고, 지금 보여 줄 그림의 겹만 켭니다.
+   언제 어떤 그림을 켤지는 js/motion.js 가 정하고, js/scene.js 가 그 겹에 .on 을 붙이고 visibility 를 켭니다. */
+.layer-char { visibility: hidden; }
+.layer-char.on { visibility: visible; }
 
-@keyframes frame-a {
-  0%, 74.99% { visibility: visible; }
-  75%, 100% { visibility: hidden; }
+/* 기뻐할 때(작품 발견, 레벨업, 완독): 통통 두 번 튑니다. 그림의 점 단위로 끊어서 움직여 점이 흐려지지 않게 합니다. */
+.stage.is-happy .layer-char.on,
+.stage.is-happy .fx-emote b { animation: bounce-happy 0.5s 2; }
+
+@keyframes bounce-happy {
+  0% { transform: translateY(0); animation-timing-function: steps(4, end); }
+  30% { transform: translateY(calc(var(--zoom) * -4px)); animation-timing-function: steps(3, end); }
+  60% { transform: translateY(calc(var(--zoom) * -1px)); animation-timing-function: steps(1, end); }
+  80%, 100% { transform: translateY(0); }
 }
 
-@keyframes frame-b {
-  0%, 74.99% { visibility: hidden; }
-  75%, 100% { visibility: visible; }
+/* 졸 때(일시정지가 길어지면): 한 점씩 천천히 꾸벅입니다. */
+.stage.is-doze .layer-char.on { animation: doze-nod 2.5s steps(1, end) infinite; }
+
+@keyframes doze-nod {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(calc(var(--zoom) * 1px)); }
+}
+
+/* 머리 위 효과가 놓이는 틀: 그림과 같은 크기로 같은 자리에 겹칩니다. --u 가 그림의 점 하나입니다. */
+.scene-fx {
+  --u: calc(var(--zoom) * 1px);
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: calc(var(--canvas-w) * var(--u));
+  height: calc(var(--canvas-h) * var(--u));
+  margin-left: calc(var(--canvas-w) * var(--u) * -0.5);
+  pointer-events: none;
+}
+
+/* 졸 때 머리 위에서 천천히 커지며 떠오르는 글자. 어느 시간대의 배경 위에서도 보이게 밝은 테두리를 두릅니다. */
+.fx-zzz {
+  position: absolute;
+  left: calc((var(--head-x) + 5) * var(--u));
+  top: calc((var(--head-y) - 7) * var(--u));
+  color: #555;
+  font-size: calc(6 * var(--u));
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: var(--u) 0 0 var(--paper), calc(var(--u) * -1) 0 0 var(--paper), 0 var(--u) 0 var(--paper), 0 calc(var(--u) * -1) 0 var(--paper);
+  opacity: 0;
+  animation: float-zzz 2s linear infinite;
+}
+
+@keyframes float-zzz {
+  0% { transform: translate(0, 0) scale(0.8); opacity: 0; }
+  20% { opacity: 0.8; }
+  80% { opacity: 0.8; }
+  100% { transform: translate(calc(5 * var(--u)), calc(-15 * var(--u))) scale(1.1); opacity: 0; }
+}
+
+/* 기뻐할 때 머리 위에 뜨는 말풍선(! · UP! · ♪) */
+.fx-emote {
+  position: absolute;
+  left: calc(var(--head-x) * var(--u));
+  bottom: calc((var(--canvas-h) - var(--head-y) + 4) * var(--u));
+  width: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.fx-emote b {
+  position: relative;
+  flex: none;
+  min-width: calc(7 * var(--u));
+  padding: 0 calc(2 * var(--u));
+  background: var(--paper);
+  box-shadow: 0 calc(var(--u) * -1) 0 0 var(--ink), 0 var(--u) 0 0 var(--ink), calc(var(--u) * -1) 0 0 0 var(--ink), var(--u) 0 0 0 var(--ink);
+  font-size: calc(6 * var(--u));
+  line-height: calc(8 * var(--u));
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* 말풍선의 꼬리: 아래쪽 가운데에 두 점 */
+.fx-emote b::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: calc(2 * var(--u));
+  height: calc(2 * var(--u));
+  margin-left: calc(var(--u) * -1);
+  background: var(--paper);
+  box-shadow: calc(var(--u) * -1) 0 0 0 var(--ink), var(--u) 0 0 0 var(--ink), 0 var(--u) 0 0 var(--ink);
+}
+
+/* 발견 카드가 머리 위를 가리는 동안에는 말풍선을 카드 아래, 얼굴 옆으로 옮기고 꼬리를 왼쪽으로 돌립니다.
+   세로 자리(top)는 카드의 높이에 맞춰 js/scene.js 가 정합니다. */
+.fx-emote.side {
+  left: calc((var(--head-x) + 20) * var(--u));
+  bottom: auto;
+}
+
+.fx-emote.side b::after {
+  left: auto;
+  right: 100%;
+  top: 50%;
+  margin: calc(var(--u) * -1) 0 0;
+  box-shadow: 0 calc(var(--u) * -1) 0 0 var(--ink), 0 var(--u) 0 0 var(--ink), calc(var(--u) * -1) 0 0 0 var(--ink);
 }
 
 /* 장면 위에 뜨는 것들: 꼬리표, 몬스터 등장 카드 */
@@ -369,6 +461,7 @@ html.turned #app {
   top: 12px;
   left: 50%;
   z-index: 2;
+  width: max-content; /* 제목이 길면 카드를 옆으로 넓혀, 여러 줄로 내려와 캐릭터를 덮지 않게 합니다. */
   min-width: 200px;
   max-width: calc(100% - 32px);
   margin: 0;
@@ -850,4 +943,5 @@ label.chip.off { background: var(--fog); color: var(--fog-deep); box-shadow: var
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  .fx-zzz { opacity: 0.8; } /* 떠오르지 않고 제자리에 보입니다. */
 }
