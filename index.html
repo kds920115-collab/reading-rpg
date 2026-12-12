@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>독서 RPG 타이머</title>
-<meta name="claude:search" content="독서 시간을 재는 레트로 RPG 풍 타이머 앱으로, 시작을 누르고 책을 읽으면 경험치가 쌓여 레벨이 오르고 20분 읽을 때마다 번호가 붙은 몬스터를 만나 도감에 모은다. 지금 읽는 책을 세 권까지 등록해 한 번 눌러 바꾸면 대화창에 책 이름이 나오고 책마다 읽은 시간이 쌓이며, 완독한 책은 내 책장에 제목과 작가, 완독한 날, 읽은 시간과 함께 꽂힌다. 선명한 초록 바탕 위에 굵은 검은 픽셀 테두리의 창과 픽셀 글꼴을 쓴 한 화면짜리 앱이고, 등급이 있는 도감과 날짜별 독서 기록, 칭호, 짧은 8비트 효과음이 있다. 독서 집중 타이머, 읽는 책 관리, 완독 책장, 몬스터 수집 도감, 8비트 휴대용 게임기 풍.">
+<meta name="claude:search" content="독서 시간을 재는 레트로 RPG 풍 타이머 앱으로, 시작을 누르고 책을 읽으면 경험치가 쌓여 레벨이 오르고 20분 읽을 때마다 문학 작품을 한 편씩 발견해 서고에 모은다. 서고는 한국문학 151편과 세계문학 151편으로 나뉘고 작품마다 등급과 보유 권수, 한 줄 소개가 있으며, 지금 읽는 책을 세 권까지 등록해 책마다 읽은 시간을 쌓고 완독한 책은 별점과 한 줄 감상과 함께 내 책장에 꽂는다. 선명한 초록 바탕 위에 굵은 검은 픽셀 테두리의 창과 픽셀 글꼴을 쓴 한 화면짜리 앱이고, 날짜별 독서 기록과 칭호, 짧은 8비트 효과음이 있다. 독서 집중 타이머, 읽는 책 관리, 완독 책장, 문학 작품 수집 서고, 8비트 휴대용 게임기 풍.">
 <meta name="theme-color" content="#28a868">
 
 <!-- 홈 화면에 추가했을 때 주소창 없이 앱처럼 열리게 하는 설정 -->
@@ -65,7 +65,7 @@
 
 <div id="app" data-status="idle">
 
-  <!-- 1. 상단 상태창: 이름, 레벨, 경험치, 도감 -->
+  <!-- 1. 상단 상태창: 이름, 레벨, 경험치, 서고 -->
   <header id="status" class="box">
     <div class="status-row">
       <span class="who">
@@ -73,7 +73,7 @@
         <span id="player-name">다솔</span>
       </span>
       <span class="status-buttons">
-        <button id="btn-dex" class="chip" type="button">도감</button>
+        <button id="btn-dex" class="chip" type="button">서고</button>
         <button id="btn-records" class="chip" type="button">기록</button>
         <button id="btn-settings" class="chip" type="button">설정</button>
       </span>
@@ -92,7 +92,7 @@
   <main id="scene" class="box">
     <div class="scene-bar">
       <p class="scene-clock"><span class="small">이번 독서</span><span id="clock">00:00:00</span></p>
-      <p class="scene-totals small"><span id="total-time">누적 0초</span><span id="total-dex">도감 0/0</span></p>
+      <p class="scene-totals small"><span id="total-time">누적 0초</span><span id="total-dex">서고 0/0</span></p>
     </div>
 
     <!-- 그림의 겹(하늘, 도서관, 소품, 캐릭터, 색감, 빛)은 js/scene.js 가 이 안에 만듭니다. -->
@@ -102,9 +102,9 @@
         <span id="scene-badge" class="badge" hidden>장면 미리보기 중</span>
       </div>
 
-      <!-- 몬스터가 등장하는 동안에만 보입니다. -->
+      <!-- 작품을 발견한 동안에만 보입니다. -->
       <div id="encounter" class="plate" hidden>
-        <p class="encounter-tags"><span id="encounter-tag" hidden></span><span id="encounter-tier" class="tier" hidden></span></p>
+        <p class="encounter-tags"><span id="encounter-tag" hidden></span><span id="encounter-tier" class="rarity" hidden></span></p>
         <div id="encounter-portrait"></div>
         <p id="encounter-name"></p>
       </div>
@@ -130,39 +130,42 @@
     </div>
   </footer>
 
-  <!-- 도감. 목록: 번호 순서의 격자. 못 만난 칸은 번호와 물음표만, 만난 칸은 그림과 레벨 -->
-  <section id="dex" class="sheet" aria-label="도감" hidden>
+  <!-- 문학 서고. 한국문학과 세계문학 탭, 번호 순서의 격자. 칸을 누르면 작품 카드가 뜹니다. -->
+  <section id="dex" class="sheet" aria-label="서고" hidden>
     <div class="sheet-head box">
-      <h2>도감 <span id="dex-count">0/0</span></h2>
+      <h2>서고 <span id="dex-count">0/0</span></h2>
       <button id="btn-dex-close" class="chip" type="button">닫기</button>
     </div>
-    <div id="dex-detail" class="box">
-      <div id="dex-detail-portrait"></div>
-      <div class="dex-detail-text">
-        <p id="dex-detail-title">칸을 누르면 자세히 볼 수 있다.</p>
-        <p id="dex-detail-line1" class="small"></p>
-        <p id="dex-detail-line2" class="small"></p>
-      </div>
+    <div id="dex-tabs" class="tabs" role="tablist" aria-label="갈래 고르기">
+      <button id="tab-kr" class="chip" type="button" role="tab" aria-selected="true" aria-controls="dex-grid" data-category="kr">한국문학</button>
+      <button id="tab-wd" class="chip" type="button" role="tab" aria-selected="false" aria-controls="dex-grid" data-category="wd">세계문학</button>
     </div>
-    <ol id="dex-grid" class="box"></ol>
+    <div id="dex-body" class="box">
+      <p id="dex-summary" class="small"></p>
+      <ol id="dex-grid" role="tabpanel"></ol>
+    </div>
 
-    <!-- 도감. 한 마리 자세히 보기: 칸을 누르면 목록 대신 이 화면이 나오고, 아래 버튼으로 앞뒤 번호를 넘겨 봅니다. -->
-    <article id="dex-page" class="box" aria-live="polite" hidden>
-      <div class="dex-page-head">
-        <div id="dex-page-portrait"></div>
-        <div class="dex-page-id">
-          <p id="dex-page-no" class="small"></p>
-          <h3 id="dex-page-name"></h3>
-          <p class="dex-page-tags"><span id="dex-page-level" class="tag" hidden></span><span id="dex-page-tier" class="tag tier" hidden></span></p>
+    <!-- 작품 카드: 작품명, 저자, 갈래, 시대·국가, 등급, 보유 권수, 한 줄 소개 -->
+    <div id="dex-card" role="dialog" aria-modal="true" aria-labelledby="dex-card-title" hidden>
+      <article class="box" aria-live="polite">
+        <div class="dex-card-head">
+          <div id="dex-card-icon"></div>
+          <div class="dex-card-id">
+            <p id="dex-card-no" class="small"></p>
+            <h3 id="dex-card-title"></h3>
+            <p id="dex-card-author"></p>
+          </div>
         </div>
-      </div>
-      <p id="dex-page-desc" hidden></p>
-      <dl id="dex-page-facts" class="facts"></dl>
-    </article>
-    <div id="dex-nav" hidden>
-      <button id="btn-dex-prev" class="btn" type="button" aria-label="앞 번호">◀</button>
-      <button id="btn-dex-list" class="btn" type="button">목록</button>
-      <button id="btn-dex-next" class="btn" type="button" aria-label="다음 번호">▶</button>
+        <p class="dex-card-tags"><span id="dex-card-genre" class="tag" hidden></span><span id="dex-card-meta" class="tag" hidden></span><span id="dex-card-rarity" class="tag rarity" hidden></span></p>
+        <p id="dex-card-count"></p>
+        <p id="dex-card-desc" hidden></p>
+        <p id="dex-card-found" class="small" hidden></p>
+        <div id="dex-card-nav">
+          <button id="btn-dex-prev" class="chip" type="button" aria-label="앞 번호">◀</button>
+          <button id="btn-dex-back" class="chip" type="button">닫기</button>
+          <button id="btn-dex-next" class="chip" type="button" aria-label="다음 번호">▶</button>
+        </div>
+      </article>
     </div>
   </section>
 
@@ -281,7 +284,7 @@
         <button class="chip" type="button" data-value="on" aria-pressed="false">켬</button>
         <button class="chip" type="button" data-value="off" aria-pressed="false">끔</button>
       </div>
-      <p class="small">레벨이 오르거나 몬스터를 만날 때 짧은 소리가 납니다. 아이폰에서는 무음 모드이면 소리가 나지 않습니다.</p>
+      <p class="small">레벨이 오르거나 작품을 발견할 때 짧은 소리가 납니다. 아이폰에서는 무음 모드이면 소리가 나지 않습니다.</p>
 
       <!-- 장면 미리보기: 시간대와 레벨 구간을 골라 배경 변화를 바로 확인합니다. 버튼은 config 의 값으로 만듭니다. -->
       <p id="label-preview" class="sheet-label">장면 미리보기</p>
@@ -290,7 +293,7 @@
       <div id="test-slot" class="choices" role="group" aria-labelledby="label-slot"></div>
       <p id="label-tier" class="small">레벨 구간</p>
       <div id="test-tier" class="choices" role="group" aria-labelledby="label-tier"></div>
-      <p class="small">미리보기는 화면에만 적용되고 레벨과 기록은 바뀌지 않습니다. 앱을 다시 열면 자동으로 돌아갑니다. 테스트 배속 중에는 고른 시간대의 몬스터가 나옵니다.</p>
+      <p class="small">미리보기는 화면에만 적용되고 레벨과 기록은 바뀌지 않습니다. 앱을 다시 열면 자동으로 돌아갑니다.</p>
 
       <label for="select-speed">테스트 배속</label>
       <span class="select">

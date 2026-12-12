@@ -1,107 +1,38 @@
 // 화면 그리기. 계산은 하지 않고, 받은 값을 요소에 채워 넣기만 합니다.
 
 import { clockText, dateText, durationText, no3, remainText, spanText } from "./format.js";
-import { isPlaceholderImage } from "./monsters.js";
+import { CATEGORIES, iconFor, shelfCounts } from "./library.js";
 
 const $ = (id) => document.getElementById(id);
-const SVG_NS = "http://www.w3.org/2000/svg";
 
-// ── 기본 그림 ───────────────────────────────────────────────
-// monsters.json에 그림이 없거나 불러오지 못한 몬스터에 쓰는 임시 그림입니다.
-// 10×10 칸에 찍은 점 그림 하나를 번호에 따라 색만 바꿔 씁니다. (X 몸, S 그늘, H 빛, E 눈)
-const CRITTER = [
-  "..........",
-  "...XXXX...",
-  "..XHXXXX..",
-  ".XXXXXXXX.",
-  ".XXEXXEXX.",
-  ".XXEXXEXX.",
-  ".XXXXXXXX.",
-  ".SSSSSSSS.",
-  "..SS..SS..",
-  "..........",
-];
-
-// [몸, 그늘, 빛]
-const TINTS = [
-  ["#38b868", "#208048", "#a0e8b8"],
-  ["#4898f8", "#2060c0", "#a8d0f8"],
-  ["#e85848", "#a83028", "#f8b0a0"],
-  ["#9860d8", "#6038a0", "#d0b0f0"],
-  ["#f08830", "#b85810", "#f8c890"],
-  ["#28b0b0", "#107878", "#98e0e0"],
-];
-
-function critter(id) {
-  const [body, shade, shine] = TINTS[Math.abs(Number(id) || 0) % TINTS.length];
-  const fills = { X: body, S: shade, H: shine, E: "#181018" };
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 10 10");
-  svg.setAttribute("shape-rendering", "crispEdges");
-  svg.setAttribute("aria-hidden", "true");
-  svg.classList.add("critter");
-  CRITTER.forEach((row, y) => {
-    let x = 0;
-    while (x < row.length) {
-      const ch = row[x];
-      let width = 1;
-      while (x + width < row.length && row[x + width] === ch) width += 1;
-      if (fills[ch]) {
-        const rect = document.createElementNS(SVG_NS, "rect");
-        rect.setAttribute("x", String(x));
-        rect.setAttribute("y", String(y));
-        rect.setAttribute("width", String(width));
-        rect.setAttribute("height", "1");
-        rect.setAttribute("fill", fills[ch]);
-        svg.append(rect);
-      }
-      x += width;
-    }
-  });
-  return svg;
-}
-
-/**
- * 몬스터 그림 칸. monsters.json의 image를 불러오고, 임시 주소이거나 불러오지 못하면 기본 그림을 보여 줍니다.
- * @param small 작은 크기
- * @param large 큰 크기(도감의 자세히 보기)
- * @param bare  테두리 없이 부모 칸을 가득 채움(도감 격자)
- */
-export function portrait(monster, { small = false, large = false, bare = false } = {}) {
+/** 서고의 책 그림. unknown 이면 그 갈래의 일반 책을 어두운 실루엣으로 깔고 물음표를 얹습니다. */
+export function bookIcon(work, { unknown = false } = {}) {
   const box = document.createElement("div");
-  box.className = `portrait${small ? " small" : ""}${large ? " large" : ""}${bare ? " bare" : ""}`;
-  box.append(critter(monster.id));
-
-  if (!isPlaceholderImage(monster.image)) {
-    const img = new Image();
-    img.alt = "";
-    img.decoding = "async";
-    img.addEventListener("load", () => box.classList.add("has-img"));
-    img.addEventListener("error", () => img.remove());
-    img.src = monster.image;
-    box.append(img);
+  box.className = unknown ? "book-icon unknown" : "book-icon";
+  const img = new Image();
+  img.alt = "";
+  img.decoding = "async";
+  img.draggable = false;
+  img.addEventListener("error", () => img.remove());
+  img.src = unknown ? iconFor(work.category) : work.icon;
+  box.append(img);
+  if (unknown) {
+    const mark = document.createElement("span");
+    mark.className = "book-q";
+    mark.textContent = "?";
+    box.append(mark);
   }
   return box;
 }
 
-/** 아직 만나지 못한 몬스터의 그림 칸: 물음표만 보여 줍니다. */
-function unknownPortrait() {
-  const box = document.createElement("div");
-  box.className = "portrait large unknown";
-  const mark = document.createElement("span");
-  mark.textContent = "?";
-  box.append(mark);
-  return box;
-}
-
-/** 등급 꼬리표를 채웁니다. 맨 위 등급(흔함)이거나 등급을 나눠 쓰지 않으면 숨깁니다. */
-function fillTier(tag, tier, ranked) {
+/** 등급 꼬리표를 채웁니다. always 가 아니면 일반 등급은 숨깁니다. */
+function fillRarity(tag, work, always = false) {
   if (!tag) return;
-  const show = Boolean(ranked && tier && tier.index > 0);
+  const show = Boolean(work && (always || work.rarity !== "common"));
   tag.hidden = !show;
-  tag.textContent = show ? tier.label : "";
-  if (show) tag.dataset.tier = String(Math.min(tier.index, 3));
-  else delete tag.dataset.tier;
+  tag.textContent = show ? work.rarityLabel : "";
+  if (show) tag.dataset.rarity = work.rarity;
+  else delete tag.dataset.rarity;
 }
 
 export function createUI() {
@@ -149,22 +80,21 @@ export function createUI() {
     dex: $("dex"),
     dexCount: $("dex-count"),
     dexGrid: $("dex-grid"),
-    dexDetailPortrait: $("dex-detail-portrait"),
-    dexDetailTitle: $("dex-detail-title"),
-    dexDetailLine1: $("dex-detail-line1"),
-    dexDetailLine2: $("dex-detail-line2"),
-    dexDetail: $("dex-detail"),
-    dexPage: $("dex-page"),
-    dexPagePortrait: $("dex-page-portrait"),
-    dexPageNo: $("dex-page-no"),
-    dexPageName: $("dex-page-name"),
-    dexPageLevel: $("dex-page-level"),
-    dexPageTier: $("dex-page-tier"),
-    dexPageDesc: $("dex-page-desc"),
-    dexPageFacts: $("dex-page-facts"),
-    dexNav: $("dex-nav"),
+    dexTabs: $("dex-tabs"),
+    dexSummary: $("dex-summary"),
+    dexCard: $("dex-card"),
+    dexCardIcon: $("dex-card-icon"),
+    dexCardNo: $("dex-card-no"),
+    dexCardTitle: $("dex-card-title"),
+    dexCardAuthor: $("dex-card-author"),
+    dexCardGenre: $("dex-card-genre"),
+    dexCardMeta: $("dex-card-meta"),
+    dexCardRarity: $("dex-card-rarity"),
+    dexCardCount: $("dex-card-count"),
+    dexCardDesc: $("dex-card-desc"),
+    dexCardFound: $("dex-card-found"),
     btnDexPrev: $("btn-dex-prev"),
-    btnDexList: $("btn-dex-list"),
+    btnDexBack: $("btn-dex-back"),
     btnDexNext: $("btn-dex-next"),
     btnDexClose: $("btn-dex-close"),
     settings: $("settings"),
@@ -237,120 +167,108 @@ export function createUI() {
     returnFocus = null;
   };
 
-  // ── 도감 ──────────────────────────────────────────────────
-  // 목록(격자)과 한 마리 자세히 보기, 두 화면을 오갑니다.
-  let dexView = { monsters: [], dex: {}, traits: null, order: new Map() };
+  // ── 문학 서고 ─────────────────────────────────────────────
+  // 갈래(한국문학, 세계문학) 탭마다 번호 순서의 격자를 보여 주고, 칸을 누르면 작품 카드를 띄웁니다.
+  let dexView = { works: [], dex: {} };
+  let dexTab = CATEGORIES[0].id;
+  let shown = []; // 지금 탭의 작품들
+  let cardAt = -1; // 카드로 보고 있는 작품의 순번(shown 안에서). 카드가 닫혀 있으면 -1
   let pressed = null;
-  let pageAt = -1; // 자세히 보고 있는 몬스터의 순번. 목록을 보는 중이면 -1
-  const hasPage = Boolean(el.dexPage && el.dexNav); // 옛 index.html 에는 자세히 보기 화면이 없습니다.
+  const tabButtons = () => [...el.dexTabs.querySelectorAll("[data-category]")];
 
-  const tierOf = (monster) => (dexView.traits ? dexView.traits.tierOf(monster) : null);
-  const ranked = () => Boolean(dexView.traits && dexView.traits.ranked);
-
-  /** 목록 위의 안내 칸: 등급마다 몇 마리를 만났는지 */
-  function showSummary() {
-    el.dexDetailPortrait.replaceChildren();
-    el.dexDetailTitle.textContent = "칸을 누르면 자세히 볼 수 있다.";
-    el.dexDetailLine2.textContent = "";
-    if (!ranked()) {
-      el.dexDetailLine1.textContent = "";
-      return;
+  /** 탭의 글자와 전체 수집률, 지금 탭의 등급별 현황 */
+  function fillDexCounts() {
+    const { works, dex } = dexView;
+    const all = shelfCounts(works, dex);
+    el.dexCount.textContent = `${all.owned}/${all.total}`;
+    for (const button of tabButtons()) {
+      const category = CATEGORIES.find((c) => c.id === button.dataset.category);
+      const part = all.byCategory[category.id];
+      const count = document.createElement("span");
+      count.className = "small";
+      count.textContent = `${part.owned}/${part.total}`;
+      button.replaceChildren(category.label, count);
+      button.setAttribute("aria-selected", String(category.id === dexTab));
     }
-    const { monsters, dex, traits } = dexView;
-    el.dexDetailLine1.textContent = traits.tiers
-      .map((tier) => {
-        const members = monsters.filter((monster) => traits.tierOf(monster) === tier);
-        return members.length ? `${tier.label} ${members.filter((monster) => dex[monster.id]).length}/${members.length}` : "";
-      })
-      .filter(Boolean) // 몬스터가 하나도 없는 등급은 적지 않습니다.
-      .join(", ");
+    const here = shelfCounts(shown, dex);
+    el.dexSummary.textContent = shown.length
+      ? `일반 ${here.byRarity.common.owned}/${here.byRarity.common.total} · 희귀 ${here.byRarity.rare.owned}/${here.byRarity.rare.total} · 전설 ${here.byRarity.legend.owned}/${here.byRarity.legend.total}`
+      : "작품 목록이 비어 있다.";
   }
 
-  /** 옛 index.html 에서 쓰는 간단한 안내: 누른 칸의 이름과 기록을 목록 위에 적습니다. */
-  function showBrief(monster) {
-    const entry = dexView.dex[monster.id];
-    el.dexDetailPortrait.replaceChildren();
-    if (!entry) {
-      el.dexDetailTitle.textContent = `No.${no3(monster.id)} ???`;
-      el.dexDetailLine1.textContent = "아직 만나지 못했다.";
-      el.dexDetailLine2.textContent = "";
-      return;
+  function makeTile(work, entry) {
+    const item = document.createElement("li");
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = entry ? "tile owned" : "tile";
+    tile.dataset.id = String(work.id);
+    tile.setAttribute("aria-pressed", "false");
+
+    const no = document.createElement("span");
+    no.className = "tile-no";
+    no.textContent = `#${no3(work.number)}`;
+    const title = document.createElement("span");
+    title.className = "tile-title";
+    title.textContent = entry ? work.title : "???";
+    tile.append(bookIcon(work, { unknown: !entry }), no, title);
+    if (entry && entry.count >= 2) {
+      const badge = document.createElement("span");
+      badge.className = "tile-count";
+      badge.textContent = `×${entry.count}`;
+      tile.append(badge);
     }
-    el.dexDetailPortrait.append(portrait(monster, { small: true }));
-    el.dexDetailTitle.textContent = `No.${no3(monster.id)} ${monster.name}`;
-    el.dexDetailLine1.textContent = `Lv.${entry.level}, 지금까지 ${entry.meets}번 만났다.`;
-    el.dexDetailLine2.textContent = entry.caughtAt ? `처음 만난 날 ${dateText(entry.caughtAt)}` : "";
+    tile.setAttribute("aria-label", entry ? `${work.number}번 ${work.title}, ${work.rarityLabel}, ${entry.count}권` : `${work.number}번, 아직 발견하지 못함`);
+    item.append(tile);
+    return item;
   }
 
-  function fact(label, value) {
-    const row = document.createElement("div");
-    const term = document.createElement("dt");
-    term.textContent = label;
-    const data = document.createElement("dd");
-    data.textContent = value;
-    row.append(term, data);
-    return row;
+  function showDexTab(category) {
+    dexTab = category;
+    shown = dexView.works.filter((work) => work.category === category);
+    pressed = null;
+    el.dexGrid.replaceChildren(...shown.map((work) => makeTile(work, dexView.dex[work.id])));
+    el.dexGrid.scrollTop = 0;
+    fillDexCounts();
   }
 
-  /** 한 마리 자세히 보기 */
-  function showPage(index) {
-    const monster = dexView.monsters[index];
-    if (!monster) return;
-    pageAt = index;
-    const entry = dexView.dex[monster.id];
-    const traits = dexView.traits;
-    const tier = tierOf(monster);
-    const time = traits ? traits.timeOf(monster) : null;
-
-    el.dexPageNo.textContent = `No.${no3(monster.id)}`;
-    el.dexPageName.textContent = entry ? monster.name : "???";
-    el.dexPagePortrait.replaceChildren(entry ? portrait(monster, { large: true }) : unknownPortrait());
-    el.dexPageLevel.hidden = !entry;
-    el.dexPageLevel.textContent = entry ? `Lv.${entry.level}` : "";
-    fillTier(el.dexPageTier, tier, ranked());
-
-    const desc = entry ? monster.desc || "" : "아직 만나지 못했다.";
-    el.dexPageDesc.textContent = desc;
-    el.dexPageDesc.hidden = !desc;
-
-    // 몬스터에 대한 것(직접 적은 내용, 등급, 나타나는 때)을 먼저, 그 아래에 내 기록을 적습니다.
-    // 아직 만나지 못한 몬스터는 등급과 나타나는 때만 귀띔합니다.
-    const facts = [];
-    if (entry) for (const [label, value] of monster.info || []) facts.push(fact(label, value));
-    if (ranked()) facts.push(fact("등급", tier.label));
-    if (traits && traits.times.length) facts.push(fact("나타나는 때", time ? time.label : "언제나"));
-    if (entry) {
-      if (entry.caughtAt) facts.push(fact("처음 만난 날", dateText(entry.caughtAt)));
-      if (entry.lastAt) facts.push(fact("마지막으로 만난 날", dateText(entry.lastAt)));
-      facts.push(fact("만난 횟수", `${entry.meets}번`));
-      if (dexView.order.has(monster.id)) facts.push(fact("만난 순서", `${dexView.order.get(monster.id)}번째`));
-    }
-    el.dexPageFacts.replaceChildren(...facts);
-
+  /** 작품 카드를 띄웁니다. */
+  function showCard(index) {
+    const work = shown[index];
+    if (!work) return;
+    cardAt = index;
+    const entry = dexView.dex[work.id];
+    const category = CATEGORIES.find((c) => c.id === work.category);
+    el.dexCardIcon.replaceChildren(bookIcon(work, { unknown: !entry }));
+    el.dexCardNo.textContent = `${category.label} #${no3(work.number)}`;
+    el.dexCardTitle.textContent = entry ? work.title : "???";
+    el.dexCardAuthor.textContent = entry ? work.author : "";
+    const tag = (node, text) => {
+      node.hidden = !(entry && text);
+      node.textContent = entry ? text : "";
+    };
+    tag(el.dexCardGenre, work.genre);
+    tag(el.dexCardMeta, work.meta);
+    fillRarity(el.dexCardRarity, entry ? work : null, true);
+    el.dexCardCount.textContent = entry ? `보유 ${entry.count}권` : "아직 발견하지 못했다.";
+    el.dexCardDesc.hidden = !(entry && work.desc);
+    el.dexCardDesc.textContent = entry ? work.desc : "";
+    const found = entry && entry.foundAt ? `처음 발견한 날 ${dateText(entry.foundAt)}` : "";
+    el.dexCardFound.hidden = !found;
+    el.dexCardFound.textContent = found;
     el.btnDexPrev.disabled = index <= 0;
-    el.btnDexNext.disabled = index >= dexView.monsters.length - 1;
-    // 끝까지 넘겨서 누르던 버튼이 꺼지면 초점을 [목록]으로 옮깁니다.
-    if (document.activeElement && document.activeElement.disabled) el.btnDexList.focus({ preventScroll: true });
-    el.dexDetail.hidden = true;
-    el.dexGrid.hidden = true;
-    el.dexPage.hidden = false;
-    el.dexNav.hidden = false;
-    el.dexPage.scrollTop = 0;
+    el.btnDexNext.disabled = index >= shown.length - 1;
+    el.dexCard.hidden = false;
+    if (document.activeElement && document.activeElement.disabled) el.btnDexBack.focus({ preventScroll: true });
   }
 
-  /** 자세히 보기를 닫고 목록으로 돌아갑니다. 보고 있던 몬스터의 칸을 눌린 모양으로 표시합니다. */
-  function showList() {
-    const monster = dexView.monsters[pageAt];
-    pageAt = -1;
-    if (hasPage) {
-      el.dexPage.hidden = true;
-      el.dexNav.hidden = true;
-      el.dexPagePortrait.replaceChildren();
-    }
-    el.dexDetail.hidden = false;
-    el.dexGrid.hidden = false;
+  /** 카드를 닫고, 보고 있던 작품의 칸을 눌린 모양으로 표시합니다. */
+  function closeCard() {
+    const work = shown[cardAt];
+    cardAt = -1;
+    el.dexCard.hidden = true;
+    el.dexCardIcon.replaceChildren();
     if (pressed) pressed.setAttribute("aria-pressed", "false");
-    pressed = monster ? el.dexGrid.querySelector(`.tile[data-id="${monster.id}"]`) : null;
+    pressed = work ? el.dexGrid.querySelector(`.tile[data-id="${work.id}"]`) : null;
     if (pressed) {
       pressed.setAttribute("aria-pressed", "true");
       pressed.scrollIntoView({ block: "nearest" });
@@ -358,66 +276,24 @@ export function createUI() {
     }
   }
 
-  function makeTile(monster, entry) {
-    const item = document.createElement("li");
-    const tile = document.createElement("button");
-    tile.type = "button";
-    tile.className = entry ? "tile owned" : "tile";
-    tile.dataset.id = String(monster.id);
-    tile.setAttribute("aria-pressed", "false");
-
-    const no = document.createElement("span");
-    no.className = "tile-no";
-    no.textContent = no3(monster.id);
-
-    if (entry) {
-      // 만난 몬스터: 그림과 현재 레벨, 드문 등급이면 모서리 표시
-      const lv = document.createElement("span");
-      lv.className = "tile-lv";
-      lv.textContent = `Lv.${entry.level}`;
-      tile.append(portrait(monster, { bare: true }), no, lv);
-      const tier = tierOf(monster);
-      const marked = ranked() && tier.index > 0;
-      if (marked) {
-        const flag = document.createElement("span");
-        flag.className = "tile-tier tier";
-        flag.dataset.tier = String(Math.min(tier.index, 3));
-        tile.append(flag);
-      }
-      tile.setAttribute("aria-label", `${monster.id}번 ${monster.name}, 레벨 ${entry.level}${marked ? `, ${tier.label}` : ""}`);
-    } else {
-      // 아직 못 만난 몬스터: 번호와 물음표만
-      const mark = document.createElement("span");
-      mark.className = "tile-q";
-      mark.textContent = "?";
-      tile.append(mark, no);
-      tile.setAttribute("aria-label", `${monster.id}번, 아직 만나지 못함`);
-    }
-    item.append(tile);
-    return item;
-  }
-
+  el.dexTabs.addEventListener("click", (event) => {
+    const category = event.target.closest("[data-category]")?.dataset.category;
+    if (category && category !== dexTab) showDexTab(category);
+  });
   el.dexGrid.addEventListener("click", (event) => {
     const tile = event.target.closest(".tile");
     if (!tile) return;
-    const index = dexView.monsters.findIndex((m) => String(m.id) === tile.dataset.id);
+    const index = shown.findIndex((work) => String(work.id) === tile.dataset.id);
     if (index < 0) return;
-    if (hasPage) {
-      showPage(index);
-      el.btnDexList.focus({ preventScroll: true });
-      return;
-    }
-    if (pressed) pressed.setAttribute("aria-pressed", "false");
-    pressed = tile;
-    tile.setAttribute("aria-pressed", "true");
-    showBrief(dexView.monsters[index]);
+    showCard(index);
+    el.btnDexBack.focus({ preventScroll: true });
   });
-
-  if (hasPage) {
-    el.btnDexPrev.addEventListener("click", () => showPage(pageAt - 1));
-    el.btnDexNext.addEventListener("click", () => showPage(pageAt + 1));
-    el.btnDexList.addEventListener("click", showList);
-  }
+  el.btnDexPrev.addEventListener("click", () => showCard(cardAt - 1));
+  el.btnDexNext.addEventListener("click", () => showCard(cardAt + 1));
+  el.btnDexBack.addEventListener("click", closeCard);
+  el.dexCard.addEventListener("click", (event) => {
+    if (event.target === el.dexCard) closeCard(); // 창 바깥의 어두운 자리를 누르면 닫습니다.
+  });
 
   // ── 책: 읽는 중인 책과 내 책장 ─────────────────────────────
   // 목록(읽는 중, 내 책장)과 등록·고치기 칸, 완독 확인 창을 오갑니다.
@@ -725,7 +601,7 @@ export function createUI() {
 
     renderTotals(totalMs, owned, all) {
       el.totalTime.textContent = `누적 ${durationText(totalMs)}`;
-      el.totalDex.textContent = `도감 ${owned}/${all}`;
+      el.totalDex.textContent = `서고 ${owned}/${all}`;
     },
 
     /** locked 는 대화창이 답을 기다리는 동안 버튼을 잠글 때 씁니다. */
@@ -749,18 +625,17 @@ export function createUI() {
     },
 
     /**
-     * 장면에 몬스터 카드를 띄웁니다.
-     * @param level 주면 이름 옆에 레벨을 붙입니다.
-     * @param tag   "new" 새로 만남 · "up" 레벨이 오름 · 없으면 꼬리표 없음
-     * @param tier  몬스터의 등급. 드문 등급이면 꼬리표 옆에 등급 이름을 붙입니다.
+     * 장면에 발견한 작품의 카드를 띄웁니다.
+     * @param count 주면 작품명 아래에 보유 권수를 붙입니다.
+     * @param tag   "new" 새 작품 · "up" 한 권 더 · 없으면 꼬리표 없음
      */
-    showEncounter(monster, level = null, tag = null, tier = null) {
-      fillTier(el.encounterTier, tier, Boolean(tier));
-      el.encounterPortrait.replaceChildren(portrait(monster));
-      el.encounterName.textContent = level ? `${monster.name} Lv.${level}` : monster.name;
+    showEncounter(work, count = null, tag = null) {
+      fillRarity(el.encounterTier, work);
+      el.encounterPortrait.replaceChildren(bookIcon(work));
+      el.encounterName.textContent = count && count >= 2 ? `${work.title} ×${count}` : work.title;
       el.encounterTag.hidden = !tag;
       el.encounterTag.className = tag || "";
-      el.encounterTag.textContent = tag === "new" ? "새 친구" : tag === "up" ? "레벨 업" : "";
+      el.encounterTag.textContent = tag === "new" ? "새 작품" : tag === "up" ? "한 권 더" : "";
       el.encounter.hidden = false;
     },
 
@@ -769,38 +644,32 @@ export function createUI() {
       el.encounterPortrait.replaceChildren();
     },
 
-    /** @param traits 등급과 나타나는 때(js/traits.js 의 createTraits). 없으면 등급 표시 없이 엽니다. */
-    openDex(monsters, dex, traits = null) {
-      // 몇 번째로 만난 몬스터인지: 처음 만난 시각 순서(같으면 번호 순서)
-      const met = monsters.filter((monster) => dex[monster.id] && dex[monster.id].caughtAt);
-      met.sort((a, b) => dex[a.id].caughtAt - dex[b.id].caughtAt || a.id - b.id);
-      dexView = { monsters, dex, traits, order: new Map(met.map((monster, i) => [monster.id, i + 1])) };
-      pressed = null;
-      pageAt = -1;
-      el.dexGrid.replaceChildren(...monsters.map((monster) => makeTile(monster, dex[monster.id])));
-      el.dexCount.textContent = `${monsters.filter((m) => dex[m.id]).length}/${monsters.length}`;
-      showList();
-      showSummary();
+    /** 서고를 엽니다. works 는 작품 목록, dex 는 서고 기록 { [id]: { count, foundAt, lastAt } } */
+    openDex(works, dex) {
+      dexView = { works, dex };
+      cardAt = -1;
+      el.dexCard.hidden = true;
+      showDexTab(dexTab);
       openSheet(el.dex, el.btnDexClose);
-      el.dexGrid.scrollTop = 0;
     },
 
     closeDex() {
       closeSheet(el.dex);
       el.dexGrid.replaceChildren();
-      el.dexDetailPortrait.replaceChildren();
-      if (hasPage) el.dexPagePortrait.replaceChildren();
-      dexView = { monsters: [], dex: {}, traits: null, order: new Map() };
+      el.dexCard.hidden = true;
+      el.dexCardIcon.replaceChildren();
+      dexView = { works: [], dex: {} };
+      shown = [];
       pressed = null;
-      pageAt = -1;
+      cardAt = -1;
     },
 
-    /** 도감의 자세히 보기에서 방향키로 앞뒤 번호를 넘깁니다. 넘겼으면 true */
+    /** 작품 카드에서 방향키로 앞뒤 번호를 넘깁니다. 넘겼으면 true */
     turnDexPage(step) {
-      if (!hasPage || pageAt < 0 || el.dex.hidden) return false;
-      const next = pageAt + step;
-      if (next < 0 || next >= dexView.monsters.length) return false;
-      showPage(next);
+      if (cardAt < 0 || el.dex.hidden) return false;
+      const next = cardAt + step;
+      if (next < 0 || next >= shown.length) return false;
+      showCard(next);
       return true;
     },
 
@@ -1028,11 +897,11 @@ export function createUI() {
       closeSheet(el.settings);
     },
 
-    /** 열려 있는 창(도감, 기록, 책, 설정)이 있으면 닫고 true 를 돌려줍니다. */
+    /** 열려 있는 창(서고, 기록, 책, 설정)이 있으면 닫고 true 를 돌려줍니다. */
     closeAnySheet() {
       if (!el.dex.hidden) {
-        // 자세히 보기 중이면 먼저 목록으로 돌아갑니다.
-        if (pageAt >= 0) showList();
+        // 작품 카드가 떠 있으면 그것부터 닫습니다.
+        if (cardAt >= 0) closeCard();
         else this.closeDex();
         return true;
       }

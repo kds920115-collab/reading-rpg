@@ -73,9 +73,9 @@ function inHours(hour, [from, to]) {
 /**
  * 칭호 조건을 따질 때 쓰는 지금까지의 기록.
  * @param state    저장된 기록
- * @param ctx      { level, monsters, traits, hours } — hours 는 cleanTitles 의 hours
+ * @param ctx      { level, works, hours } — hours 는 cleanTitles 의 hours
  */
-export function readingStats(state, { level = 1, monsters = [], traits = null, hours = DEFAULT_HOURS } = {}) {
+export function readingStats(state, { level = 1, works = [], hours = DEFAULT_HOURS } = {}) {
   const session = state.session || {};
   const live = session.status && session.status !== "idle";
   const days = daysWithLive(state);
@@ -86,9 +86,18 @@ export function readingStats(state, { level = 1, monsters = [], traits = null, h
 
   const longest = Math.max(0, live ? session.sessionMs || 0 : 0, ...(state.history || []).map((record) => record.ms || 0));
 
-  const owned = monsters.filter((monster) => state.dex?.[monster.id]);
+  // 서고: 권수가 아니라 서로 다른 작품의 수로 셉니다.
+  const owned = works.filter((work) => state.dex?.[work.id]);
   const rarity = {};
-  if (traits) for (const monster of owned) rarity[traits.tierOf(monster).id] = (rarity[traits.tierOf(monster).id] || 0) + 1;
+  const category = {};
+  const categoryAll = {};
+  for (const work of owned) {
+    rarity[work.rarity] = (rarity[work.rarity] || 0) + 1;
+    category[work.category] = (category[work.category] || 0) + 1;
+  }
+  for (const id of new Set(works.map((work) => work.category))) {
+    categoryAll[id] = (category[id] || 0) >= works.filter((work) => work.category === id).length;
+  }
 
   return {
     hours: (state.totalMs || 0) / 3600000,
@@ -97,7 +106,11 @@ export function readingStats(state, { level = 1, monsters = [], traits = null, h
     session: longest / 60000,
     level,
     dex: owned.length,
-    dexAll: monsters.length > 0 && owned.length >= monsters.length,
+    dexAll: works.length > 0 && owned.length >= works.length,
+    kr: category.kr || 0,
+    wd: category.wd || 0,
+    krAll: Boolean(categoryAll.kr),
+    wdAll: Boolean(categoryAll.wd),
     night: startsIn(hours.night),
     dawn: startsIn(hours.dawn),
     rarity,
@@ -108,11 +121,11 @@ export function readingStats(state, { level = 1, monsters = [], traits = null, h
 export function meets(when, stats) {
   for (const [key, want] of Object.entries(when || {})) {
     if (key === "count") continue; // rarity 와 함께 쓰는 값
-    if (key === "dex" && want === "all") {
-      if (!stats.dexAll) return false;
+    if (["dex", "kr", "wd"].includes(key) && want === "all") {
+      if (!stats[`${key}All`]) return false;
     } else if (key === "rarity") {
       if ((stats.rarity[want] || 0) < (count(when.count) || 1)) return false;
-    } else if (["hours", "days", "streak", "session", "level", "dex", "night", "dawn"].includes(key)) {
+    } else if (["hours", "days", "streak", "session", "level", "dex", "kr", "wd", "night", "dawn"].includes(key)) {
       if (!(Number.isFinite(want) && stats[key] >= want)) return false;
     } else {
       return false;
@@ -133,10 +146,12 @@ export function describe(title, { hours = DEFAULT_HOURS, tierLabel = (id) => id 
     else if (key === "streak") parts.push(`${want}일 연속`);
     else if (key === "session") parts.push(want % 60 === 0 ? `한 번에 ${want / 60}시간` : `한 번에 ${want}분`);
     else if (key === "level") parts.push(`Lv.${want}`);
-    else if (key === "dex") parts.push(want === "all" ? "도감 전부" : `도감 ${want}마리`);
+    else if (key === "dex") parts.push(want === "all" ? "서고의 작품 전부" : `서고의 작품 ${want}편`);
+    else if (key === "kr") parts.push(want === "all" ? "한국문학 전부" : `한국문학 ${want}편`);
+    else if (key === "wd") parts.push(want === "all" ? "세계문학 전부" : `세계문학 ${want}편`);
     else if (key === "night") parts.push(`밤(${span(hours.night)})에 시작한 독서 ${want}번`);
     else if (key === "dawn") parts.push(`새벽(${span(hours.dawn)})에 시작한 독서 ${want}번`);
-    else if (key === "rarity") parts.push(`${tierLabel(want)} 등급 ${count(when.count) || 1}마리`);
+    else if (key === "rarity") parts.push(`${tierLabel(want)} 등급 작품 ${count(when.count) || 1}편`);
   }
   return parts.length ? parts.join(", ") : "처음부터";
 }

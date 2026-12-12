@@ -8,11 +8,12 @@
 //   streak   하루도 빠지지 않고 이어서 읽은 날 수(지금까지 가장 길었던 기록)
 //   session  한 번에 읽은 시간(분)
 //   level    레벨
-//   dex      도감에 등록한 수. "all" 이면 전부
+//   dex      문학 서고에 모은 작품 수(같은 작품을 여러 권 가져도 한 편). "all" 이면 전부
+//   kr, wd   한국문학, 세계문학에서 모은 작품 수. "all" 이면 그 갈래 전부
 //   night    밤에 시작한 독서 횟수   (시간은 아래 HOURS 의 night)
 //   dawn     새벽에 시작한 독서 횟수 (시간은 아래 HOURS 의 dawn)
-//   rarity   그 등급의 몬스터를 만난 수. 등급은 data/traits.js 의 id 로 적습니다.
-//            { rarity: "legendary" } 는 한 마리, { rarity: "rare", count: 5 } 는 다섯 마리
+//   rarity   그 등급의 작품을 모은 수. 등급은 "common"(일반), "rare"(희귀), "legend"(전설)
+//            { rarity: "legend" } 는 한 편, { rarity: "rare", count: 5 } 는 다섯 편
 // 조건 설명은 자동으로 만들어집니다. 직접 쓰고 싶으면 how: "설명" 을 덧붙이면 됩니다.
 
 export const TITLES = [
@@ -39,12 +40,15 @@ export const TITLES = [
   { id: "night-10", name: "올빼미 독서가", when: { night: 10 } },
   { id: "dawn-10", name: "새벽 독서가", when: { dawn: 10 } },
 
-  // 도감
+  // 문학 서고 (id 는 예전 도감 칭호의 것을 그대로 써서, 이미 얻은 칭호가 이어집니다)
   { id: "dex-10", name: "수집의 시작", when: { dex: 10 } },
-  { id: "dex-50", name: "도감 연구원", when: { dex: 50 } },
-  { id: "dex-100", name: "백 마리의 벗", when: { dex: 100 } },
-  { id: "dex-all", name: "도감을 완성한 사람", when: { dex: "all" } },
-  { id: "legend", name: "전설을 만난 사람", when: { rarity: "legendary" } },
+  { id: "dex-50", name: "서고지기", when: { dex: 50 } },
+  { id: "dex-100", name: "백 권의 벗", when: { dex: 100 } },
+  { id: "dex-200", name: "이백 권의 서가", when: { dex: 200 } },
+  { id: "dex-all", name: "서고를 완성한 사람", when: { dex: "all" } },
+  { id: "kr-all", name: "한국문학 전집", when: { kr: "all" } },
+  { id: "wd-all", name: "세계문학 전집", when: { wd: "all" } },
+  { id: "legend", name: "전설을 찾은 사람", when: { rarity: "legend" } },
 ];
 
 // night·dawn 조건에서 말하는 시간. [몇 시부터, 몇 시 전까지]

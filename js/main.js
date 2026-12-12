@@ -1,4 +1,4 @@
-// 앱의 시작점. 다른 모듈을 묶어 타이머 → 경험치 → 레벨업 → 몬스터 등장의 흐름을 만듭니다.
+// 앱의 시작점. 다른 모듈을 묶어 타이머 → 경험치 → 레벨업, 읽은 시간에 따른 작품 발견의 흐름을 만듭니다.
 
 import { CONFIG } from "../data/config.js";
 import { MESSAGES } from "../data/messages.js";
@@ -8,7 +8,7 @@ import { Dialog } from "./dialog.js";
 import { meetDue } from "./encounter.js";
 import { dateText, durationText, spanText } from "./format.js";
 import { fill } from "./josa.js";
-import { loadMonsters } from "./monsters.js";
+import { loadLibrary, shelfCounts } from "./library.js";
 import { askToPersist, isStandalone, startOffline, warmImages } from "./offline.js";
 import { levelInfo } from "./progress.js";
 import { cleanStatus, createRotation, fallbackOrder, loadQuotes, loadStatus } from "./quotes.js";
@@ -18,7 +18,6 @@ import { createSound, loadSoundPref, saveSoundPref } from "./sound.js";
 import { openStore } from "./store.js";
 import * as timer from "./timer.js";
 import { award, cleanTitles, currentTitle, describe, loadTitles, readingStats } from "./titles.js";
-import { createTraits, loadTraits } from "./traits.js";
 import { createUI } from "./ui.js";
 
 // index.html의 "시작하지 못했습니다" 안내를 끕니다.
@@ -35,8 +34,7 @@ const dialog = new Dialog(ui.dialog, {
 let speed = 1; // 1이면 실제 시간. [설정]에서 테스트 배속을 켜면 60 또는 600.
 let store = openStore(slotKey(), CONFIG.defaultPlayerName);
 let state = store.load();
-let monsters = [];
-let traits = createTraits(null); // 등급과 나타나는 때. data/traits.js 를 읽어 오면 boot 에서 바꿉니다.
+let works = []; // 문학 서고의 작품 목록. data/books.json 을 읽어 오면 boot 에서 채웁니다.
 let titles = cleanTitles(null); // 칭호 목록. data/titles.js 를 읽어 오면 boot 에서 바꿉니다.
 let bookCfg = cleanBookConfig(null); // 읽는 책의 등록 한도와 문구. data/books.js 를 읽어 오면 boot 에서 바꿉니다.
 let titleMark = -1; // 칭호 조건을 마지막으로 따져 본 시점(이번 독서의 분)
@@ -78,7 +76,7 @@ function render() {
   const title = currentTitle(state, titles.list);
   ui.renderStatus({ name: state.player.name, title: title ? title.name : "", level: info.level, into: info.into, need: info.need });
   ui.renderClock(state.session.sessionMs);
-  ui.renderTotals(state.totalMs, monsters.filter((m) => state.dex[m.id]).length, monsters.length);
+  ui.renderTotals(state.totalMs, works.filter((w) => state.dex[w.id]).length, works.length);
   ui.renderControls(state.session.status, asking);
   ui.renderTestBadge(speed);
   renderScene(info.level);
@@ -191,20 +189,17 @@ function askAway(gap) {
 
 /**
  * 누적 시간으로 계산한 레벨이 저장된 레벨보다 높으면 레벨업을 알리고,
- * 그와 따로 읽은 시간이 만남 간격(config.js 의 encounter.everyMin)을 채울 때마다 몬스터를 만나게 합니다.
+ * 그와 따로 읽은 시간이 발견 간격(config.js 의 encounter.everyMin)을 채울 때마다 서고의 작품을 하나 발견하게 합니다.
  */
 function processLevelUps() {
   const target = levelInfo(state.totalMs / 1000, CONFIG.level).level;
   const from = state.level;
   if (target > from) state.level = target;
-  // 지금 시간대에 나타나는 몬스터가 나옵니다. 테스트 배속 중에는 [설정]의 미리보기에서 고른 시간대를 따릅니다.
-  const slot = speed > 1 && sceneTest.slot ? sceneTest.slot : slotNow();
-  const results = meetDue(state, monsters, CONFIG.encounter, { now: Date.now(), traits, slot });
+  const results = meetDue(state, works, CONFIG.encounter, { now: Date.now() });
   if (target <= from && !results.length) return;
   announce(from, Math.max(from, target), results);
   grantTitles();
   save();
-  if (results.length) warmImages({ sceneCfg: CONFIG.scene, monsters, dex: state.dex });
 }
 
 function announce(from, to, results) {
@@ -214,55 +209,63 @@ function announce(from, to, results) {
       sound.play("levelup");
     },
   };
-  // 등급을 나눠 쓸 때만 등급 꼬리표를 붙입니다. 문구(line)가 있는 등급은 눈에 띄게 알립니다.
-  const tierOf = (monster) => (traits.ranked ? traits.tierOf(monster) : null);
-  const special = (tier) => Boolean(tier && tier.line);
+  // 등급이 높은 작품을 처음 발견하면 덧붙는 한 줄(messages.js 의 foundRare, foundLegend). 문구가 있는 등급은 소리도 다릅니다.
+  const extra = (work) => ({ rare: MESSAGES.foundRare, legend: MESSAGES.foundLegend })[work.rarity] || "";
+  const line = (template, work, values) => bookLine(template, work, values);
 
   // 레벨업은 문구와 소리로만 알립니다.
   if (to - from === 1) dialog.say(fill(MESSAGES.levelUp, { level: to }), flash);
   else if (to - from > 1) dialog.say(fill(MESSAGES.levelUpMany, { from, to }), flash);
+  if (!results.length) return;
+  const shelf = shelfCounts(works, state.dex);
 
-  // 한 마리를 만난 경우: 등장 → 결과 순서로 보여 줍니다.
+  // 한 편을 발견한 경우
   if (results.length === 1) {
-    const { monster, isNew, level } = results[0];
-    const tier = tierOf(monster);
-    dialog.say(fill(MESSAGES.appear, { name: monster.name }), {
+    const { work, isNew, count } = results[0];
+    if (!isNew) {
+      dialog.say(line(MESSAGES.again, work, { count }), {
+        onShow: () => {
+          ui.showEncounter(work, count, "up");
+          sound.play("grow");
+        },
+      });
+      return;
+    }
+    dialog.say(line(MESSAGES.found, work), {
       onShow: () => {
-        ui.showEncounter(monster, null, null, tier);
-        sound.play(special(tier) ? "rare" : "encounter");
+        ui.showEncounter(work, null, "new");
+        sound.play(extra(work) ? "rare" : "encounter");
       },
     });
-    if (isNew && special(tier)) dialog.say(tier.line, { onShow: () => ui.showEncounter(monster, null, null, tier) });
-    dialog.say(fill(isNew ? MESSAGES.joined : MESSAGES.grew, { name: monster.name, level }), {
+    if (extra(work)) dialog.say(extra(work), { onShow: () => ui.showEncounter(work, null, "new") });
+    dialog.say(fill(MESSAGES.shelved, { owned: shelf.owned, total: shelf.total }), {
       onShow: () => {
-        ui.showEncounter(monster, level, isNew ? "new" : "up", tier);
-        sound.play(isNew ? "catch" : "grow");
+        ui.showEncounter(work, null, "new");
+        sound.play("catch");
       },
     });
     return;
   }
-  if (!results.length) return;
 
-  // 화면을 꺼 둔 사이 여러 번 만난 경우: 한 마리에 한 줄, 너무 많으면 요약 한 줄.
-  dialog.say(fill(MESSAGES.metMany || "그동안 몬스터를 {count}번 만났다!", { count: results.length }));
-  const line = ({ monster, isNew, level }) => {
-    const tier = tierOf(monster);
-    dialog.say(fill(isNew ? MESSAGES.joinedShort : MESSAGES.grewShort, { name: monster.name, level }), {
+  // 화면을 꺼 둔 사이 여러 번 발견한 경우: 한 편에 한 줄, 너무 많으면 요약 한 줄.
+  dialog.say(fill(MESSAGES.foundMany, { count: results.length }));
+  const short = ({ work, isNew, count }) => {
+    dialog.say(line(isNew ? MESSAGES.foundShort : MESSAGES.againShort, work, { count }), {
       onShow: () => {
-        ui.showEncounter(monster, level, isNew ? "new" : "up", tier);
-        sound.play(isNew && special(tier) ? "rare" : isNew ? "catch" : "grow");
+        ui.showEncounter(work, isNew ? null : count, isNew ? "new" : "up");
+        sound.play(isNew && extra(work) ? "rare" : isNew ? "catch" : "grow");
       },
     });
   };
   if (results.length > CONFIG.summaryOver) {
     const fresh = results.filter((r) => r.isNew).length;
-    const grown = new Set(results.filter((r) => !r.isNew).map((r) => r.monster.id)).size;
+    const grown = new Set(results.filter((r) => !r.isNew).map((r) => r.work.id)).size;
     dialog.say(fill(MESSAGES.summary, { fresh, grown }));
-    // 요약에 묻히지 않게, 새로 만난 드문 등급의 몬스터는 따로 한 줄씩(세 마리까지) 알립니다.
-    results.filter((r) => r.isNew && special(tierOf(r.monster))).slice(0, 3).forEach(line);
+    // 요약에 묻히지 않게, 새로 발견한 전설 등급의 작품은 따로 한 줄씩(세 편까지) 알립니다.
+    results.filter((r) => r.isNew && extra(r.work)).slice(0, 3).forEach(short);
     return;
   }
-  results.forEach(line);
+  results.forEach(short);
 }
 
 // ── 칭호 ────────────────────────────────────────────────────
@@ -271,7 +274,7 @@ function announce(from, to, results) {
 function grantTitles() {
   if (!titles.list.length) return;
   const level = levelInfo(state.totalMs / 1000, CONFIG.level).level;
-  const stats = readingStats(state, { level, monsters, traits, hours: titles.hours });
+  const stats = readingStats(state, { level, works, hours: titles.hours });
   const fresh = award(state, titles.list, stats, Date.now()).filter((title) => Object.keys(title.when).length > 0);
   if (!fresh.length) return;
   const cheer = { onShow: () => sound.play("title") };
@@ -282,7 +285,7 @@ function grantTitles() {
 /** [설정]의 칭호 칸에 보여 줄 내용 */
 function showTitles() {
   const earned = state.titles?.earned || {};
-  const tierLabel = (id) => traits.tiers.find((tier) => tier.id === id)?.label || id;
+  const tierLabel = (id) => ({ common: "일반", rare: "희귀", legend: "전설" })[id] || id;
   ui.renderTitles({
     rows: titles.list.map((title) => ({
       id: title.id,
@@ -563,7 +566,7 @@ function applyImport() {
   ui.el.backupText.value = "";
   showBackup(lastExportNote());
   render();
-  warmImages({ sceneCfg: CONFIG.scene, monsters, dex: state.dex });
+  warmImages({ sceneCfg: CONFIG.scene, works });
 }
 
 function disarmReset() {
@@ -618,7 +621,7 @@ function bind() {
   ui.el.btnStop.addEventListener("click", doStop);
   ui.dialog.box.addEventListener("click", () => dialog.tap());
 
-  ui.el.btnDex.addEventListener("click", () => ui.openDex(monsters, state.dex, traits));
+  ui.el.btnDex.addEventListener("click", () => ui.openDex(works, state.dex));
   // 기록 화면. 파일을 나눠 올리는 동안 옛 index.html 이 남아 있어도 앱이 멈추지 않게, 버튼이 있을 때만 연결합니다.
   if (ui.el.btnRecords && ui.el.records) {
     ui.el.btnRecords.addEventListener("click", () => {
@@ -731,9 +734,8 @@ function bind() {
 }
 
 async function boot() {
-  const [loaded, quotes, traitsFile, titlesFile, booksFile, statusFile] = await Promise.all([loadMonsters(), loadQuotes(), loadTraits(), loadTitles(), loadBookConfig(), loadStatus()]);
-  monsters = loaded.list;
-  traits = createTraits(traitsFile, monsters);
+  const [loaded, quotes, titlesFile, booksFile, statusFile] = await Promise.all([loadLibrary(), loadQuotes(), loadTitles(), loadBookConfig(), loadStatus()]);
+  works = loaded.list;
   titles = titlesFile;
   bookCfg = booksFile;
   status = statusFile.missing
@@ -745,7 +747,6 @@ async function boot() {
   bind();
   if (loaded.error) dialog.say(fill(MESSAGES.loadFailed, { reason: loaded.error }));
   if (quotes.error) dialog.say(`quotes.js를 읽지 못했다. (${quotes.error}) 글귀 없이 진행한다.`);
-  if (traitsFile.error) dialog.say(`traits.js를 읽지 못했다. (${traitsFile.error}) 등급 없이 진행한다.`);
   if (titlesFile.error) dialog.say(`titles.js를 읽지 못했다. (${titlesFile.error}) 칭호 없이 진행한다.`);
   if (statusFile.error) dialog.say(`status.js를 읽지 못했다. (${statusFile.error}) 예전 순서로 진행한다.`);
   if (booksFile.error) dialog.say(`books.js를 읽지 못했다. (${booksFile.error}) 기본 문구로 진행한다.`);
@@ -761,7 +762,7 @@ async function boot() {
   // 오프라인 준비: 앱 파일을 기기에 저장하고, 그림을 미리 받아 두고, 기록을 지우지 말아 달라고 요청합니다.
   const offlineText = { ready: MESSAGES.offlineReady, preparing: MESSAGES.offlinePreparing, unsupported: MESSAGES.offlineUnsupported };
   startOffline((status) => ui.renderOffline(offlineText[status])).then((ready) => {
-    if (ready) warmImages({ sceneCfg: CONFIG.scene, monsters, dex: state.dex });
+    if (ready) warmImages({ sceneCfg: CONFIG.scene, works });
   });
   askToPersist();
 }

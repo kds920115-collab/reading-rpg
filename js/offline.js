@@ -1,7 +1,6 @@
 // 오프라인 준비: 서비스 워커(sw.js)를 등록하고, 필요한 그림을 미리 받아 두게 합니다.
 // 서비스 워커를 쓸 수 없는 곳(파일을 직접 연 경우, 일부 미리보기 화면)에서는 아무 일도 하지 않습니다.
 
-import { isPlaceholderImage } from "./monsters.js";
 
 /** 홈 화면에 추가한 앱으로 열렸는지 */
 export function isStandalone() {
@@ -40,10 +39,9 @@ export async function startOffline(onStatus = () => {}) {
 
 /**
  * 오프라인에서도 보이도록 그림을 미리 받아 두게 합니다.
- * 앱 폴더 안의 그림은 모두, 바깥 주소의 그림은 이미 만난 몬스터의 것만 받습니다.
- * (바깥 그림은 저장 공간을 많이 차지하는 방식으로만 저장할 수 있어서 꼭 필요한 것만 받습니다.)
+ * 장면 그림과 서고의 책 그림처럼 앱 폴더 안의 그림만 받습니다. 바깥 주소는 쓰지 않습니다.
  */
-export async function warmImages({ sceneCfg, monsters, dex }) {
+export async function warmImages({ sceneCfg, works = [] }) {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
   try {
     const registration = await navigator.serviceWorker.ready;
@@ -59,19 +57,12 @@ export async function warmImages({ sceneCfg, monsters, dex }) {
       ...sceneCfg.tiers.flatMap((tier) => (tier.character ? [tier.character.rest, ...(tier.character.read || [])] : [])),
     ];
     const same = new Set();
-    const outside = new Set();
-    const sort = (path, wanted) => {
-      if (!path) return;
+    for (const path of [...scene, ...works.map((work) => work.icon)]) {
+      if (!path) continue;
       const url = new URL(path, location.href);
-      if (!/^https?:$/.test(url.protocol)) return;
       if (url.origin === location.origin) same.add(url.href);
-      else if (wanted) outside.add(url.href);
-    };
-    scene.forEach((path) => sort(path, true));
-    for (const monster of monsters) {
-      if (!isPlaceholderImage(monster.image)) sort(monster.image, Boolean(dex[monster.id]));
     }
-    registration.active.postMessage({ type: "warm", same: [...same], outside: [...outside] });
+    registration.active.postMessage({ type: "warm", same: [...same] });
   } catch {
     /* 미리 받지 못해도 앱은 그대로 동작합니다. */
   }

@@ -2,7 +2,7 @@
 
 export const pad = (n, width = 2) => String(n).padStart(width, "0");
 
-/** 도감 번호: 7 → "007" */
+/** 서고 번호: 7 → "007" */
 export const no3 = (id) => pad(id, 3);
 
 /** 타이머 표시: 3725000 → "01:02:05" */

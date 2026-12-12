@@ -35,15 +35,19 @@ export const MESSAGES = {
   levelUp: "띠리링! Lv.{level}{으로/로} 올랐다!",
   levelUpMany: "띠리링! Lv.{from}에서 Lv.{to}{으로/로} 올랐다!",
 
-  // 몬스터 등장 (레벨이 한 번 올랐을 때)
-  appear: "책장 사이에서 {name}{이/가} 나타났다!",
-  joined: "{name}{과/와} 친구가 되었다! 도감에 등록했다.",
-  grew: "이미 친구인 {name}{이/가} 찾아왔다. {name}의 레벨이 {level}{으로/로} 올랐다!",
+  // 문학 서고: 작품을 발견했을 때. {title} 에 『작품명』이 들어갑니다.
+  found: "서재 구석에서 {title}{을/를} 발견했다!",
+  shelved: "서고에 꽂아 두었다. (서고 {owned}/{total})",
+  again: "{title}{을/를} 한 권 더 소장했다! (총 {count}권)",
+  // 등급이 높은 작품을 처음 발견했을 때 덧붙는 한 줄. 비워 두면 나오지 않습니다.
+  foundRare: "",
+  foundLegend: "전설 등급의 작품이다!",
 
-  // 몬스터 등장 (레벨이 한꺼번에 여러 번 올랐을 때)
-  joinedShort: "{name}{과/와} 친구가 되었다!",
-  grewShort: "{name}의 레벨이 {level}{으로/로} 올랐다!",
-  summary: "새로 만난 친구 {fresh}마리, 레벨이 오른 친구 {grown}마리. 도감을 확인해 보자!",
+  // 화면을 꺼 둔 사이 여러 번 발견했을 때
+  foundMany: "그동안 책을 {count}번 발견했다!",
+  foundShort: "{title}{을/를} 발견했다!",
+  againShort: "{title}{을/를} 한 권 더! (총 {count}권)",
+  summary: "새로 발견한 작품 {fresh}편, 한 권 더 소장한 작품 {grown}편. 서고를 확인해 보자!",
 
   // 오래 자리를 비웠을 때
   awayAsk: "{time} 동안 화면이 꺼져 있었다. 그동안 책을 읽고 있었나?",
@@ -53,7 +57,7 @@ export const MESSAGES = {
   awayDropped: "그 시간은 빼고 독서를 마쳤다.",
 
   // 안내
-  loadFailed: "monsters.json을 읽지 못했다. ({reason}) 임시 목록으로 진행한다.",
+  loadFailed: "books.json을 읽지 못했다. ({reason}) 서고 없이 진행한다.",
   noStorage: "이 브라우저에서는 기록을 저장할 수 없다. 창을 닫으면 기록이 사라진다.",
   testOn: "테스트 배속 ×{speed}. 테스트 기록은 따로 저장된다.",
   testOff: "테스트를 끝내고 실제 기록으로 돌아왔다.",
@@ -66,7 +70,7 @@ export const MESSAGES = {
   exportCopied: "기록을 복사했다. 메모 앱 같은 곳에 붙여 넣어 두자.",
   exportCopyFailed: "복사하지 못했다. 아래 칸의 텍스트를 직접 복사하자.",
   exportedOn: "마지막으로 내보낸 날 {date}",
-  importFound: "Lv.{level}, 누적 {time}, 도감 {count}마리의 기록이다. 지금 기록을 이것으로 바꿀까?",
+  importFound: "Lv.{level}, 누적 {time}, 서고 {count}편의 기록이다. 지금 기록을 이것으로 바꿀까?",
   importCancelled: "불러오기를 그만두었다.",
   imported: "기록을 불러왔다!",
   backupNeedsReal: "테스트 배속을 끄면 기록을 내보내고 불러올 수 있다.",
