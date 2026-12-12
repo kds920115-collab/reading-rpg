@@ -124,6 +124,26 @@ input, select { -webkit-user-select: text; user-select: text; }
 /* 홈 화면 앱: 아이폰이 상태 표시줄 아래를 흐리게 덮는 부분을 피해, 위쪽 여백을 조금 더 둡니다. */
 html.standalone #app { --pt: calc(max(12px, env(safe-area-inset-top)) + 24px); }
 
+/* 세로 고정: 홈 화면 앱에서 기기를 옆으로 돌리면 앱 전체를 반대로 90도 돌려 세로 그대로 보이게 합니다(index.html 의 turn).
+   가로일 때의 안전 여백을 세로 기준으로 옮겨 씁니다. 기기 윗변(다이내믹 아일랜드)은 화면의 왼쪽이나 오른쪽에,
+   홈 막대는 화면 아래(돌린 앱의 옆변)에 옵니다. */
+html.turned, html.turned body { overflow: hidden; }
+html.turned #app {
+  --pt: calc(max(12px, env(safe-area-inset-left), env(safe-area-inset-right)) + 12px);
+  --pb: 24px;
+  --pl: max(12px, env(safe-area-inset-bottom));
+  --pr: max(12px, env(safe-area-inset-bottom));
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: var(--turn-w);
+  height: var(--turn-h);
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  transform: translate(-50%, -50%) rotate(var(--turn));
+}
+
 /* 창 */
 .box {
   background: var(--paper);

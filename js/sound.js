@@ -15,6 +15,7 @@ const C7 = 2093;
 
 // 효과음마다 [음 높이, 길이(ms)]를 차례로 적습니다.
 export const TUNES = {
+  click: [[C6, 30], [G6, 40]], // 단추를 누름 (시작·일시정지·종료처럼 제 소리가 있는 단추는 빼고)
   start: [[C5, 70], [G5, 110]], // 독서 시작, 다시 시작
   pause: [[G5, 70], [C5, 110]], // 일시정지
   stop: [[G5, 80], [E5, 80], [C5, 160]], // 종료
@@ -28,6 +29,7 @@ export const TUNES = {
 };
 
 const VOLUME = 0.09; // 네모파는 같은 값에서도 크게 들려 작게 잡습니다.
+const SOFT = { click: 0.55 }; // 자주 나는 소리는 더 작게
 
 /**
  * @param opts.enabled 처음에 켜 둘지
@@ -54,7 +56,7 @@ export function createSound({ enabled = true, AudioContextClass } = {}) {
     }
   }
 
-  function schedule(tune) {
+  function schedule(tune, volume = VOLUME) {
     try {
       let at = ctx.currentTime + 0.01;
       for (const [frequency, ms] of tune) {
@@ -64,8 +66,8 @@ export function createSound({ enabled = true, AudioContextClass } = {}) {
         oscillator.type = "square";
         oscillator.frequency.setValueAtTime(frequency, at);
         // 음마다 끝을 짧게 줄여, 음과 음이 또렷이 나뉘고 뚝 끊기는 잡음이 나지 않게 합니다.
-        gain.gain.setValueAtTime(VOLUME, at);
-        gain.gain.setValueAtTime(VOLUME, at + length * 0.7);
+        gain.gain.setValueAtTime(volume, at);
+        gain.gain.setValueAtTime(volume, at + length * 0.7);
         gain.gain.linearRampToValueAtTime(0, at + length);
         oscillator.connect(gain);
         gain.connect(ctx.destination);
@@ -82,8 +84,9 @@ export function createSound({ enabled = true, AudioContextClass } = {}) {
   /** 효과음 하나를 냅니다. 바로 소리를 예약했으면 true */
   function play(name) {
     const tune = TUNES[name];
+    const volume = VOLUME * (SOFT[name] ?? 1);
     if (!on || !tune || !ctx) return false;
-    if (ctx.state === "running") return schedule(tune);
+    if (ctx.state === "running") return schedule(tune, volume);
     // 막 눌러서 깨우는 중이면 깨어난 직후에 냅니다. 한참 뒤에야 깨어나면 때를 놓친 소리이므로 내지 않습니다.
     if (!ctx.resume) return false;
     const device = ctx;
@@ -91,7 +94,7 @@ export function createSound({ enabled = true, AudioContextClass } = {}) {
     Promise.resolve()
       .then(() => device.resume())
       .then(() => {
-        if (on && ctx === device && device.state === "running" && Date.now() - asked < 400) schedule(tune);
+        if (on && ctx === device && device.state === "running" && Date.now() - asked < 400) schedule(tune, volume);
       })
       .catch(() => {});
     return false;

@@ -30,6 +30,27 @@
     fit();
     addEventListener("resize", fit);
     addEventListener("orientationchange", function () { setTimeout(fit, 300); });
+
+    // 세로 고정. 아이폰의 홈 화면 앱은 화면 방향을 잠글 수 없어서(manifest 의 orientation 도 따르지 않습니다),
+    // 기기를 옆으로 돌려 화면이 가로가 되면 앱 전체를 반대로 90도 돌려, 기기에 대해 세로 그대로 보이게 합니다.
+    // 아이폰처럼 작은 터치 화면에서만 합니다(아이패드, 컴퓨터는 그대로).
+    function turn() {
+      var w = window.innerWidth, h = window.innerHeight;
+      var phone = Math.min(screen.width, screen.height) < 600 && matchMedia("(pointer: coarse)").matches;
+      var on = phone && w > h;
+      document.documentElement.classList.toggle("turned", on);
+      if (!on) return;
+      var o = screen.orientation;
+      var angle = o && typeof o.angle === "number" ? o.angle : typeof window.orientation === "number" ? window.orientation : 90;
+      // 기기 윗변이 왼쪽으로 가면(반시계로 돌림, 90) 앱을 반시계로, 오른쪽으로 가면(시계로 돌림, 270 또는 -90) 시계로 돌립니다.
+      document.documentElement.style.setProperty("--turn", angle === 270 || angle === -90 ? "90deg" : "-90deg");
+      document.documentElement.style.setProperty("--turn-w", h + "px");
+      document.documentElement.style.setProperty("--turn-h", w + "px");
+    }
+    turn();
+    addEventListener("resize", turn);
+    addEventListener("orientationchange", function () { setTimeout(turn, 300); });
+    if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener("change", turn);
   })();
 </script>
 <meta name="format-detection" content="telephone=no">

@@ -56,6 +56,9 @@ const prefsKey = `${CONFIG.storageKey}.prefs`;
 const sound = createSound({ enabled: loadSoundPref(prefsKey, true) });
 
 // 장면: 가운데 화면과 [설정]의 미리보기가 같은 장면을 보여 줍니다.
+// 누르면 클릭음 대신 제 소리를 내는 단추
+const OWN_SOUND = "#btn-start, #btn-pause, #btn-stop, #btn-confirm-yes, #sound-choice, #dialog-next";
+
 const scenes = [createScene(ui.el.stage, CONFIG.scene), createScene(ui.el.scenePreview, CONFIG.scene, { zoom: 2 })];
 const sceneTest = { slot: null, tier: null }; // [설정]에서 고른 미리보기 값. null 이면 시각과 레벨을 따릅니다.
 
@@ -662,6 +665,12 @@ function bind() {
   }
   // 브라우저는 화면을 누르기 전에는 소리를 막으므로, 누를 때마다 소리 장치를 깨워 둡니다.
   for (const type of ["click", "touchend", "keydown"]) document.addEventListener(type, () => sound.unlock(), { capture: true, passive: true });
+  // 단추를 누르면 짧은 클릭음. 제 소리가 따로 있는 단추(시작·일시정지·종료, 완독, 효과음 켜기)와 대화창 넘기기는 뺍니다.
+  document.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target.closest("button, .chip, summary") : null;
+    if (!target || target.closest(OWN_SOUND)) return;
+    sound.play("click");
+  });
   ui.el.btnSettingsClose.addEventListener("click", () => {
     disarmReset();
     if (pendingImport) {
