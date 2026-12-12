@@ -15,6 +15,7 @@ import { fill } from "./josa.js";
 
 export const TITLE_MAX = 60; // 제목과 작가 이름의 길이 한도(글자 수)
 export const AUTHOR_MAX = 40;
+export const NOTE_MAX = 50; // 한 줄 감상의 길이 한도(글자 수)
 const SHOWN_MAX = 20; // 대화창에서 보여 주는 제목의 길이. 넘으면 줄입니다.
 const CURRENT_CAP = 12; // 저장된 기록을 읽을 때 받아 주는 한도(등록 한도는 data/books.js 의 LIMIT)
 const DONE_CAP = 5000;
@@ -82,7 +83,7 @@ export function repairBooks(data, totalMs = 0) {
       const title = clean(row?.title, TITLE_MAX);
       if (!row || typeof row !== "object" || !title || list.length >= cap) continue;
       const book = { id: typeof row.id === "string" && row.id && !seen.has(row.id) ? row.id : "", title, author: clean(row.author, AUTHOR_MAX), ms: amount(row.ms), addedAt: moment(row.addedAt) };
-      if (done) book.doneAt = moment(row.doneAt);
+      if (done) Object.assign(book, { doneAt: moment(row.doneAt), ...review(row) });
       seen.add(book.id);
       list.push(book);
     }
@@ -166,13 +167,19 @@ export function findBook(state, id) {
  * 제목과 작가를 고칩니다(읽는 중, 내 책장 모두).
  * @returns { ok: true, book } 또는 { ok: false, reason } — reason 은 "title" 또는 "missing"(그런 책이 없음)
  */
-export function editBook(state, id, { title, author } = {}) {
+export function editBook(state, id, fields = {}) {
+  const { title, author } = fields;
   const book = findBook(state, id);
   if (!book) return { ok: false, reason: "missing" };
   const name = clean(title, TITLE_MAX);
   if (!name) return { ok: false, reason: "title" };
   book.title = name;
   book.author = clean(author, AUTHOR_MAX);
+  // 내 책장의 책은 별점과 한 줄 감상도 고칠 수 있습니다(값을 넘겼을 때만).
+  if ("doneAt" in book) {
+    if ("rating" in fields) book.rating = cleanRating(fields.rating);
+    if ("note" in fields) book.note = clean(fields.note, NOTE_MAX);
+  }
   return { ok: true, book };
 }
 
@@ -189,17 +196,29 @@ export function removeBook(state, id) {
   return null;
 }
 
+/** 별점: 1~5점, 고르지 않았으면 0 */
+export function cleanRating(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= 5 ? n : 0;
+}
+
+/** 완독한 책의 별점과 한 줄 감상. 옛 기록처럼 없으면 별점 0, 감상 빈칸 */
+function review(row) {
+  return { rating: cleanRating(row?.rating), note: typeof row?.note === "string" ? clean(row.note, NOTE_MAX) : "" };
+}
+
 /**
  * 읽는 중인 책을 완독으로 표시하고 내 책장으로 옮깁니다. 그 전에 creditBooks 를 불러 두어야 합니다.
- * @returns 책장에 꽂힌 책 { id, title, author, ms, addedAt, doneAt }, 그런 책이 없으면 null
+ * extra 의 rating(1~5, 0 은 고르지 않음)과 note(한 줄 감상)를 함께 남깁니다.
+ * @returns 책장에 꽂힌 책 { id, title, author, ms, addedAt, doneAt, rating, note }, 그런 책이 없으면 null
  */
-export function finishBook(state, id, now = Date.now()) {
+export function finishBook(state, id, now = Date.now(), extra = {}) {
   const books = booksOf(state);
   const at = books.current.findIndex((book) => book.id === id);
   if (at < 0) return null;
   const [book] = books.current.splice(at, 1);
   if (books.reading === id) books.reading = null;
-  const done = { ...book, ms: Math.round(book.ms), doneAt: now };
+  const done = { ...book, ms: Math.round(book.ms), doneAt: now, ...review(extra) };
   books.done.push(done);
   if (books.done.length > DONE_CAP) books.done.splice(0, books.done.length - DONE_CAP);
   return done;

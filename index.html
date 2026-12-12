@@ -224,6 +224,12 @@
       <input id="input-book-title" class="field" type="text" maxlength="60" autocomplete="off" spellcheck="false" enterkeyhint="next">
       <label for="input-book-author">작가</label>
       <input id="input-book-author" class="field" type="text" maxlength="40" autocomplete="off" spellcheck="false" enterkeyhint="done">
+      <div id="book-form-review" hidden>
+        <p class="sheet-label" id="form-stars-label">별점</p>
+        <div id="form-stars" class="stars" role="group" aria-labelledby="form-stars-label"></div>
+        <label for="input-book-review">한 줄 감상</label>
+        <input id="input-book-review" class="field" type="text" maxlength="50" autocomplete="off" spellcheck="false" enterkeyhint="done">
+      </div>
       <p id="book-form-note" class="small" aria-live="polite"></p>
       <div class="choices">
         <button id="btn-book-save" class="chip" type="submit">등록</button>
@@ -238,6 +244,10 @@
       <div class="box">
         <p id="book-confirm-text"></p>
         <p id="book-confirm-sub" class="small"></p>
+        <p class="sheet-label" id="confirm-stars-label">별점 <span class="small">(고르지 않아도 된다)</span></p>
+        <div id="confirm-stars" class="stars" role="group" aria-labelledby="confirm-stars-label"></div>
+        <label class="sheet-label" for="input-confirm-review">한 줄 감상 <span class="small">(비워도 된다)</span></label>
+        <input id="input-confirm-review" class="field" type="text" maxlength="50" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="50자 안쪽">
         <div class="choices">
           <button id="btn-confirm-yes" class="chip" type="button">완독했다</button>
           <button id="btn-confirm-no" class="chip" type="button">아직이다</button>

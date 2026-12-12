@@ -218,6 +218,11 @@ export function createUI() {
     bookConfirmSub: $("book-confirm-sub"),
     btnConfirmYes: $("btn-confirm-yes"),
     btnConfirmNo: $("btn-confirm-no"),
+    confirmStars: $("confirm-stars"),
+    inputConfirmReview: $("input-confirm-review"),
+    bookFormReview: $("book-form-review"),
+    formStars: $("form-stars"),
+    inputBookReview: $("input-book-review"),
   };
 
   let returnFocus = null;
@@ -424,6 +429,46 @@ export function createUI() {
   let formFor; // 등록하는 중이면 null, 고치는 중이면 그 책의 id, 목록을 보는 중이면 undefined
   let askingFor = null; // 완독 확인 창이 묻고 있는 책의 id
   let deleteArmed = null;
+  // 별점과 한 줄 감상 칸(옛 index.html 에는 없습니다)
+  const hasReview = Boolean(hasBooks && el.confirmStars && el.inputConfirmReview && el.bookFormReview && el.formStars && el.inputBookReview);
+
+  /** 별 다섯 개를 만듭니다. 누른 별까지 채우고, 채워진 마지막 별을 다시 누르면 지웁니다. */
+  function starPicker(box) {
+    let value = 0;
+    const stars = [1, 2, 3, 4, 5].map((n) => {
+      const star = document.createElement("button");
+      star.type = "button";
+      star.className = "star";
+      star.textContent = "★";
+      star.dataset.star = String(n);
+      star.setAttribute("aria-label", `별 ${n}개`);
+      return star;
+    });
+    const text = document.createElement("span");
+    text.className = "stars-text";
+    const show = () => {
+      stars.forEach((star, i) => star.setAttribute("aria-pressed", String(i < value)));
+      text.textContent = value ? `${value}점` : "고르지 않음";
+    };
+    box.replaceChildren(...stars, text);
+    box.addEventListener("click", (event) => {
+      const n = Number(event.target.closest(".star")?.dataset.star);
+      if (!n) return;
+      value = value === n ? 0 : n;
+      show();
+    });
+    show();
+    return {
+      get: () => value,
+      set: (n) => {
+        value = Number.isInteger(n) && n >= 1 && n <= 5 ? n : 0;
+        show();
+      },
+    };
+  }
+  const confirmStars = hasReview ? starPicker(el.confirmStars) : null;
+  const formStars = hasReview ? starPicker(el.formStars) : null;
+  let formIsShelf = false; // 고치는 책이 내 책장의 책이면 별점과 한 줄 감상도 고칩니다.
 
   const disarmDelete = () => {
     clearTimeout(deleteArmed);
@@ -504,6 +549,13 @@ export function createUI() {
         text.append(span("book-title", book.title));
         if (book.author) text.append(span("book-sub", book.author));
         text.append(span("book-sub", `${book.doneAt ? `${dateText(book.doneAt)} 완독` : "완독"} · 총 ${spanText(book.ms)}`));
+        if (book.rating) {
+          const stars = span("shelf-stars", "★".repeat(book.rating) + "☆".repeat(5 - book.rating));
+          stars.setAttribute("aria-label", `별점 ${book.rating}점`);
+          stars.setAttribute("role", "img");
+          text.append(stars);
+        }
+        if (book.note) text.append(span("shelf-review", book.note));
         item.append(text, actButton("고치기", "edit", book.title));
         return item;
       }),
@@ -514,8 +566,14 @@ export function createUI() {
   }
 
   /** 등록(book 이 없을 때) 또는 고치기 칸을 엽니다. */
-  function openBookForm(book) {
+  function openBookForm(book, shelf = false) {
     formFor = book ? book.id : null;
+    formIsShelf = Boolean(book && shelf && hasReview);
+    if (hasReview) {
+      el.bookFormReview.hidden = !formIsShelf;
+      formStars.set(formIsShelf ? book.rating : 0);
+      el.inputBookReview.value = formIsShelf ? book.note || "" : "";
+    }
     askingFor = null;
     disarmDelete();
     el.bookFormTitle.textContent = book ? "책 고치기" : "책 등록";
@@ -564,6 +622,10 @@ export function createUI() {
       } else if (act === "finish") {
         // 실수로 눌렀을 때를 대비해 한 번 더 묻습니다. 처음에는 [아직이다]에 초점을 둡니다.
         askingFor = book.id;
+        if (hasReview) {
+          confirmStars.set(0);
+          el.inputConfirmReview.value = "";
+        }
         el.bookConfirmText.textContent = book.ask;
         el.bookConfirmSub.textContent = `완독하면 내 책장으로 옮겨진다. 지금까지 ${spanText(book.ms)} 읽었다.`;
         showBookParts();
@@ -578,7 +640,7 @@ export function createUI() {
     el.shelfList.addEventListener("click", (event) => {
       const item = event.target.closest(".shelf-book");
       const book = item && bookView.shelf.find((row) => row.id === item.dataset.id);
-      if (book && event.target.closest('[data-act="edit"]')) openBookForm(book);
+      if (book && event.target.closest('[data-act="edit"]')) openBookForm(book, true);
     });
 
     // 제목 칸에서 줄바꿈 키를 누르면 작가 칸으로 넘어가고, 작가 칸에서 누르면 저장합니다.
@@ -590,7 +652,9 @@ export function createUI() {
     el.bookForm.addEventListener("submit", (event) => {
       event.preventDefault();
       if (formFor === undefined || !bookActs.onSave) return;
-      const result = bookActs.onSave(formFor, { title: el.inputBookTitle.value, author: el.inputBookAuthor.value });
+      const fields = { title: el.inputBookTitle.value, author: el.inputBookAuthor.value };
+      if (formIsShelf) Object.assign(fields, { rating: formStars.get(), note: el.inputBookReview.value });
+      const result = bookActs.onSave(formFor, fields);
       if (result && result.ok) {
         closeBookForm();
         return;
@@ -616,9 +680,10 @@ export function createUI() {
     el.btnConfirmNo.addEventListener("click", closeBookConfirm);
     el.btnConfirmYes.addEventListener("click", () => {
       const id = askingFor;
+      const extra = hasReview ? { rating: confirmStars.get(), note: el.inputConfirmReview.value } : {};
       askingFor = null;
       showBookParts();
-      if (id !== null && bookActs.onFinish) bookActs.onFinish(id);
+      if (id !== null && bookActs.onFinish) bookActs.onFinish(id, extra);
     });
     el.bookConfirm.addEventListener("click", (event) => {
       if (event.target === el.bookConfirm) closeBookConfirm(); // 창 바깥의 어두운 자리를 누르면 닫습니다.
@@ -881,7 +946,7 @@ export function createUI() {
 
     /**
      * 책 화면을 엽니다. view 는 main.js 가 만든 값입니다.
-     * { limit, reading: [{ id, title, author, ms, selected, ask }], shelf: [{ id, title, author, ms, doneAt }], shelfMs }
+     * { limit, reading: [{ id, title, author, ms, selected, ask }], shelf: [{ id, title, author, ms, doneAt, rating, note }], shelfMs }
      *   ask 는 완독 확인 창에 띄울 물음, shelf 는 최근에 완독한 책부터입니다.
      */
     openBooks(view) {

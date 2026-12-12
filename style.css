@@ -769,6 +769,32 @@ html.turned #app {
 #book-confirm .box { width: calc(100% - 8px); max-width: 360px; padding: 16px 16px 20px; display: grid; gap: 8px; box-shadow: var(--frame), 0 8px 0 0 rgb(24 16 24 / 0.3); }
 #book-confirm-text { word-break: keep-all; overflow-wrap: anywhere; }
 #book-confirm-sub { color: var(--mute); }
+#book-confirm .sheet-label { margin-top: 4px; }
+#book-confirm .sheet-label .small { font-weight: 400; color: var(--mute); }
+
+/* 별점: 별 다섯 개. 누른 별까지 채워지고, 같은 별을 다시 누르면 지워집니다. */
+.stars { display: flex; gap: 4px; align-items: center; }
+.star {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 28px;
+  line-height: 40px;
+  color: var(--mute);
+  opacity: 0.45;
+  cursor: pointer;
+}
+.star[aria-pressed="true"] { color: #e8a800; opacity: 1; }
+.star:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
+.stars-text { margin-left: 4px; color: var(--mute); font-size: var(--t1); }
+#book-form-review { display: grid; gap: 4px; }
+
+/* 내 책장의 별점과 한 줄 감상 */
+.shelf-stars { margin-top: 2px; color: #c48a00; font-size: var(--t2); line-height: 28px; letter-spacing: 2px; }
+.shelf-review { font-size: var(--t2); line-height: 28px; overflow-wrap: anywhere; word-break: keep-all; }
 
 /* 설정 */
 .sheet-body {

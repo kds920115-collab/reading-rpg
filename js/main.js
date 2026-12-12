@@ -310,7 +310,7 @@ function booksView() {
       selected: book.id === books.reading,
       ask: bookLine(bookCfg.text.confirm, book),
     })),
-    shelf: [...books.done].reverse().map((book) => ({ id: book.id, title: book.title, author: book.author, ms: book.ms, doneAt: book.doneAt })), // 최근에 완독한 책부터
+    shelf: [...books.done].reverse().map((book) => ({ id: book.id, title: book.title, author: book.author, ms: book.ms, doneAt: book.doneAt, rating: book.rating, note: book.note })), // 최근에 완독한 책부터
     shelfMs: totals.ms,
   };
 }
@@ -342,7 +342,7 @@ function onBookSelect(id) {
   afterBookChange();
 }
 
-/** 책을 등록하거나(id 가 null) 제목과 작가를 고칩니다. 결과 { ok, reason } 를 돌려줍니다. */
+/** 책을 등록하거나(id 가 null) 제목과 작가를 고칩니다. 내 책장의 책은 별점과 한 줄 감상도 고칩니다. 결과 { ok, reason } 를 돌려줍니다. */
 function onBookSave(id, fields) {
   settleBooks();
   let result;
@@ -362,10 +362,10 @@ function onBookRemove(id) {
   if (removeBook(state, id)) afterBookChange();
 }
 
-/** 완독: 책을 내 책장으로 옮기고, 책 화면을 닫은 뒤 대화창에서 알립니다. */
-function onBookFinish(id) {
+/** 완독: 별점과 한 줄 감상을 함께 남겨 책을 내 책장으로 옮기고, 책 화면을 닫은 뒤 대화창에서 알립니다. */
+function onBookFinish(id, extra = {}) {
   settleBooks();
-  const done = finishBook(state, id, Date.now());
+  const done = finishBook(state, id, Date.now(), extra);
   if (!done) return;
   ui.closeBooks();
   dialog.say(bookLine(bookCfg.text.finished, done, { time: spanText(done.ms) }), {
