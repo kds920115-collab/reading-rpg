@@ -18,6 +18,8 @@ export class Dialog {
     this.current = null;
     this.ambient = "";
     this.ambientNote = "";
+    this.ambientTone = "";
+    this.ambientShow = null;
     this.typing = null;
     this.auto = null;
   }
@@ -27,13 +29,30 @@ export class Dialog {
     return Boolean((this.current && !this.current.ambient) || this.queue.length);
   }
 
-  /** @param note 문구 아래에 작은 글씨로 붙는 줄(글귀의 출처 등). 없으면 비워 둡니다. */
-  setAmbient(text, note = "") {
+  /**
+   * @param note       문구 아래에 작은 글씨로 붙는 줄(글귀의 출처 등). 없으면 비워 둡니다.
+   * @param opts.tone  대화창의 꾸밈("rare", "legend"). 없으면 평소 모양
+   * @param opts.onShow 이 문구가 처음 화면에 나오는 순간 한 번만 실행할 일(이벤트 문구에 가려 있었으면 나올 때)
+   */
+  setAmbient(text, note = "", { tone = "", onShow = null } = {}) {
     // 지금 보이는 대기 문구와 같으면 처음부터 다시 찍지 않습니다.
-    const same = this.current && this.current.ambient && this.current.text === text && (this.current.note || "") === note;
+    const same = this.current && this.current.ambient && this.current.text === text && (this.current.note || "") === note && (this.current.tone || "") === tone;
     this.ambient = text;
     this.ambientNote = note;
-    if (!this.busy && !same) this._show({ text, note, ambient: true });
+    this.ambientTone = tone;
+    let fired = false;
+    this.ambientShow = onShow
+      ? () => {
+          if (fired) return;
+          fired = true;
+          onShow();
+        }
+      : null;
+    if (!this.busy && !same) this._show(this._ambientItem());
+  }
+
+  _ambientItem() {
+    return { text: this.ambient, note: this.ambientNote, tone: this.ambientTone, onShow: this.ambientShow, ambient: true };
   }
 
   /**
@@ -65,6 +84,8 @@ export class Dialog {
     this.current = null;
     this.ambient = text;
     this.ambientNote = "";
+    this.ambientTone = "";
+    this.ambientShow = null;
     this._show({ text, ambient: true });
   }
 
@@ -84,7 +105,7 @@ export class Dialog {
     }
     this.current = null;
     this.onIdle();
-    this._show({ text: this.ambient, note: this.ambientNote, ambient: true });
+    this._show(this._ambientItem());
   }
 
   _show(item) {
@@ -95,6 +116,7 @@ export class Dialog {
     choices.hidden = true;
     choices.replaceChildren();
     live.textContent = item.note ? `${item.text} (${item.note})` : item.text;
+    if (this.els.box && this.els.box.dataset) this.els.box.dataset.tone = item.tone || "";
     if (this.els.note) {
       this.els.note.textContent = item.note || "";
       this.els.note.hidden = !item.note;

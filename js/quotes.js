@@ -69,6 +69,8 @@ export function createLinePicker(lines, quotes, random = Math.random) {
 
 // ── 독서 중 문구의 차례(data/status.js) ─────────────────────────
 
+import { cleanSpecial } from "./lines.js";
+
 const KINDS = ["reading", "quote", "small"];
 export const STATUS_DEFAULTS = Object.freeze({
   everySec: 120,
@@ -89,6 +91,7 @@ export function cleanStatus(file) {
     order: order.length ? order : [...STATUS_DEFAULTS.order],
     reading: reading.length ? reading : [...STATUS_DEFAULTS.reading],
     small: textLines(file && file.SMALL),
+    special: cleanSpecial(file), // 상황에 맞는 문구, 희귀 문구, 전설 문구(js/lines.js)
     error: "",
   };
 }

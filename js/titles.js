@@ -75,7 +75,7 @@ function inHours(hour, [from, to]) {
  * @param state    저장된 기록
  * @param ctx      { level, works, hours } — hours 는 cleanTitles 의 hours
  */
-export function readingStats(state, { level = 1, works = [], hours = DEFAULT_HOURS } = {}) {
+export function readingStats(state, { level = 1, works = [], hours = DEFAULT_HOURS, special = null } = {}) {
   const session = state.session || {};
   const live = session.status && session.status !== "idle";
   const days = daysWithLive(state);
@@ -114,18 +114,27 @@ export function readingStats(state, { level = 1, works = [], hours = DEFAULT_HOU
     night: startsIn(hours.night),
     dawn: startsIn(hours.dawn),
     rarity,
+    // 희귀·전설 문구: 지금 status.js 에 있는 문구 가운데 본 것의 수
+    ...lineStats(special, state.lines?.seen || {}),
   };
+}
+
+function lineStats(special, seen) {
+  const rare = special ? special.rare : [];
+  const legend = special ? special.legend : [];
+  const count = (list) => list.filter((line) => seen[line.id]).length;
+  return { rareLines: count(rare), rareLinesAll: rare.length > 0 && count(rare) >= rare.length, legendLines: count(legend), legendLinesAll: legend.length > 0 && count(legend) >= legend.length };
 }
 
 /** 칭호 하나의 조건을 모두 채웠는지. 모르는 조건이 섞여 있으면 얻을 수 없는 칭호로 봅니다. */
 export function meets(when, stats) {
   for (const [key, want] of Object.entries(when || {})) {
     if (key === "count") continue; // rarity 와 함께 쓰는 값
-    if (["dex", "kr", "wd"].includes(key) && want === "all") {
+    if (["dex", "kr", "wd", "rareLines", "legendLines"].includes(key) && want === "all") {
       if (!stats[`${key}All`]) return false;
     } else if (key === "rarity") {
       if ((stats.rarity[want] || 0) < (count(when.count) || 1)) return false;
-    } else if (["hours", "days", "streak", "session", "level", "dex", "kr", "wd", "night", "dawn"].includes(key)) {
+    } else if (["hours", "days", "streak", "session", "level", "dex", "kr", "wd", "night", "dawn", "rareLines", "legendLines"].includes(key)) {
       if (!(Number.isFinite(want) && stats[key] >= want)) return false;
     } else {
       return false;
@@ -152,6 +161,8 @@ export function describe(title, { hours = DEFAULT_HOURS, tierLabel = (id) => id 
     else if (key === "night") parts.push(`밤(${span(hours.night)})에 시작한 독서 ${want}번`);
     else if (key === "dawn") parts.push(`새벽(${span(hours.dawn)})에 시작한 독서 ${want}번`);
     else if (key === "rarity") parts.push(`${tierLabel(want)} 등급 작품 ${count(when.count) || 1}편`);
+    else if (key === "rareLines") parts.push(want === "all" ? "희귀 문구 전부 발견" : `희귀 문구 ${want}종 발견`);
+    else if (key === "legendLines") parts.push(want === "all" ? "전설 문구 전부 발견" : `전설 문구 ${want}종 발견`);
   }
   return parts.length ? parts.join(", ") : "처음부터";
 }

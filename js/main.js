@@ -22,6 +22,7 @@ import { award, cleanTitles, currentTitle, describe, loadTitles, readingStats } 
 import { createUI } from "./ui.js";
 import { cleanWeatherConfig, createWeather, isChoice, WEATHER_LABELS } from "./weather.js";
 import { createWeatherClock } from "./weatherfx.js";
+import { pickSpecial, seenCounts } from "./lines.js";
 
 // index.html의 "시작하지 못했습니다" 안내를 끕니다.
 document.documentElement.dataset.ready = "1";
@@ -220,10 +221,52 @@ function bookReadingLines() {
   return book ? bookCfg.text.reading.map((template) => bookLine(template, book)) : [];
 }
 
-/** 독서 중 문구를 data/status.js 의 차례(읽는 상태, 명언, 시덥지 않은 문구)대로 바꿉니다. */
+/**
+ * 독서 중 문구를 data/status.js 의 차례(읽는 상태, 명언, 시덥지 않은 문구)대로 바꿉니다.
+ * 시덥지 않은 문구 차례에는 가끔 상황에 맞는 문구, 희귀 문구(★), 전설 문구(◆)가 대신 나옵니다(js/lines.js).
+ */
 function showReadingLine() {
   const line = nextReadingLine(bookReadingLines(), dialog.ambient);
+  if (line.kind === "small") {
+    const now = { weather: weather.view().state, hour: new Date().getHours(), sessionMin: state.session.sessionMs / 60000 };
+    const special = pickSpecial(status.special, now, state.lines.seen, Math.random, lastContextLine);
+    if (special) {
+      showSpecialLine(special);
+      return;
+    }
+  }
   dialog.setAmbient(line.text, line.note);
+}
+
+const LINE_TITLE_DELAY_MS = 4000;
+let lastContextLine = "";
+let titleHoldUntil = 0;
+
+/** 상황에 맞는 문구는 평소처럼, 희귀·전설 문구는 표시와 소리를 붙여 보여 주고, 처음 본 것은 기록합니다. */
+function showSpecialLine(special) {
+  if (special.tier === "context") {
+    lastContextLine = special.text; // 다음 상황 문구 차례에는 다른 문구를 고릅니다.
+    dialog.setAmbient(special.text);
+    return;
+  }
+  const legend = special.tier === "legend";
+  const counts = seenCounts(status.special, state.lines.seen);
+  const isNew = !state.lines.seen[special.id];
+  const have = (legend ? counts.legend : counts.rare) + (isNew ? 1 : 0);
+  const total = legend ? counts.legendTotal : counts.rareTotal;
+  const note = `${legend ? "전설" : "희귀"} 문구 ${have}/${total}${isNew ? " · 처음 봤다" : ""}`;
+  dialog.setAmbient(`${legend ? "◆" : "★"} ${special.text}`, note, {
+    tone: special.tier,
+    onShow: () => {
+      sound.play(legend ? "lineLegend" : "lineRare");
+      if (state.lines.seen[special.id]) return;
+      state.lines.seen[special.id] = Date.now(); // 화면에 실제로 나온 때 기록합니다.
+      save();
+      // 문구를 읽을 틈을 두고 칭호를 알립니다(그동안은 매초 하는 칭호 확인도 쉽니다).
+      titleHoldUntil = Date.now() + LINE_TITLE_DELAY_MS;
+      setTimeout(grantTitles, LINE_TITLE_DELAY_MS + 50);
+    },
+  });
 }
 
 /** 지금 상태(읽는 중, 일시정지, 시작 전)와 고른 책에 맞는 대기 문구로 맞춥니다. */
@@ -381,9 +424,9 @@ function announce(from, to, results) {
 
 /** 칭호 조건을 따져 새로 얻은 칭호를 기록하고 알립니다. 조건이 없는 칭호는 알리지 않고 줍니다. */
 function grantTitles() {
-  if (!titles.list.length) return;
+  if (!titles.list.length || Date.now() < titleHoldUntil) return;
   const level = levelInfo(state.totalMs / 1000, CONFIG.level).level;
-  const stats = readingStats(state, { level, works, hours: titles.hours });
+  const stats = readingStats(state, { level, works, hours: titles.hours, special: status.special });
   const fresh = award(state, titles.list, stats, Date.now()).filter((title) => Object.keys(title.when).length > 0);
   if (!fresh.length) return;
   const cheer = { onShow: () => sound.play("title") };

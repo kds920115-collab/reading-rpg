@@ -13,11 +13,13 @@
 //   days:    { "2026-12-10": ms }  날짜별 독서 시간. history 에서 밀려난 오래된 날도 여기에는 남습니다.
 //   titles:  { earned: { [칭호 id]: 얻은 시각 }, current: 이름 위에 걸어 둔 칭호 id 또는 null(자동) }
 //   books:   읽는 책과 내 책장 (books.js 참고)
+//   lines:   { seen: { id: 처음 본 시각 } }  독서 중에 본 희귀·전설 문구(data/status.js 의 RARE, LEGEND)
 //   meet:    { countedMs, streak }  작품 발견. countedMs 는 발견으로 이미 친 누적 시간, streak 은 이미 있는 작품이 연달아 나온 횟수
 // }
 
 import { blankBooks, repairBooks } from "./books.js";
 import { blankMeet, repairMeet } from "./encounter.js";
+import { repairLines } from "./lines.js";
 import { dayKey } from "./format.js";
 
 export function blankState(name) {
@@ -33,6 +35,7 @@ export function blankState(name) {
     titles: { earned: {}, current: null },
     books: blankBooks(0),
     meet: blankMeet(0),
+    lines: { seen: {} },
   };
 }
 
@@ -113,6 +116,8 @@ export function repair(data, name) {
   s.books = repairBooks(data.books, s.totalMs);
   // 만남 정보가 없는 옛 기록은 지금부터 세기 시작합니다(지난 시간으로 작품이 한꺼번에 쏟아지지 않게).
   s.meet = repairMeet(data.meet, s.totalMs);
+  // 본 희귀·전설 문구(옛 기록에는 없으니 빈 칸으로 시작합니다)
+  s.lines = repairLines(data.lines);
   return s;
 }
 

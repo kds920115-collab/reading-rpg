@@ -49,6 +49,12 @@ export const TITLES = [
   { id: "kr-all", name: "한국문학 전집", when: { kr: "all" } },
   { id: "wd-all", name: "세계문학 전집", when: { wd: "all" } },
   { id: "legend", name: "전설을 찾은 사람", when: { rarity: "legend" } },
+
+  // 독서 중 희귀 문구(★)와 전설 문구(◆). 개수는 data/status.js 의 RARE, LEGEND 에서 처음 본 문구의 수입니다.
+  { id: "rare-line-1", name: "서재의 목격자", when: { rareLines: 1 } },
+  { id: "rare-line-5", name: "행간을 읽는 자", when: { rareLines: 5 } },
+  { id: "rare-line-all", name: "서고의 비밀 수집가", when: { rareLines: "all" } },
+  { id: "legend-line-1", name: "활자가 선택한 독서가", when: { legendLines: 1 } },
 ];
 
 // night·dawn 조건에서 말하는 시간. [몇 시부터, 몇 시 전까지]

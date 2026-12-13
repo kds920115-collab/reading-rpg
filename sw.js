@@ -25,6 +25,7 @@ const APP_FILES = [
   "js/library.js",
   "js/motion.js",
   "js/weather.js",
+  "js/lines.js",
   "js/weatherfx.js",
   "js/offline.js",
   "js/progress.js",
