@@ -91,7 +91,7 @@ function save() {
 }
 
 function render() {
-  const info = levelInfo(state.totalMs / 1000, CONFIG.level);
+  const info = levelInfo(state.totalMs / 1000, CONFIG.level, state.levelAnchor);
   const title = currentTitle(state, titles.list);
   ui.renderStatus({ name: state.player.name, title: title ? title.name : "", level: info.level, into: info.into, need: info.need });
   ui.renderClock(state.session.sessionMs);
@@ -340,7 +340,7 @@ function askAway(gap) {
  * 그와 따로 읽은 시간이 발견 간격(config.js 의 encounter.everyMin)을 채울 때마다 서고의 작품을 하나 발견하게 합니다.
  */
 function processLevelUps() {
-  const target = levelInfo(state.totalMs / 1000, CONFIG.level).level;
+  const target = levelInfo(state.totalMs / 1000, CONFIG.level, state.levelAnchor).level;
   const from = state.level;
   if (target > from) state.level = target;
   const results = meetDue(state, works, CONFIG.encounter, { now: Date.now() });
@@ -425,7 +425,7 @@ function announce(from, to, results) {
 /** 칭호 조건을 따져 새로 얻은 칭호를 기록하고 알립니다. 조건이 없는 칭호는 알리지 않고 줍니다. */
 function grantTitles() {
   if (!titles.list.length || Date.now() < titleHoldUntil) return;
-  const level = levelInfo(state.totalMs / 1000, CONFIG.level).level;
+  const level = levelInfo(state.totalMs / 1000, CONFIG.level, state.levelAnchor).level;
   const stats = readingStats(state, { level, works, hours: titles.hours, special: status.special });
   const fresh = award(state, titles.list, stats, Date.now()).filter((title) => Object.keys(title.when).length > 0);
   if (!fresh.length) return;
@@ -696,7 +696,7 @@ function offerImport(text) {
   pendingImport = result.state;
   pendingSettings = result.settings;
   const count = Object.keys(result.state.dex).length;
-  const level = levelInfo(result.state.totalMs / 1000, CONFIG.level).level;
+  const level = levelInfo(result.state.totalMs / 1000, CONFIG.level, result.state.levelAnchor).level;
   showBackup(fill(MESSAGES.importFound, { level, time: durationText(result.state.totalMs), count }));
 }
 

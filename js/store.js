@@ -6,6 +6,7 @@
 //   player:  { name },
 //   totalMs: 누적 독서 시간(ms). 경험치와 레벨은 이 값에서 계산합니다.
 //   level:   이미 레벨업 이벤트를 치른 레벨
+//   levelAnchor: { level, into, at } 또는 null. 레벨 곡선을 바꾸기 전까지 오른 레벨과 그 시점(초). progress.js 참고
 //   session: 진행 중인 독서 (timer.js 참고)
 //   dex:     { [작품 id]: { count, foundAt, lastAt } }  문학 서고. count 는 보유 권수, lastAt 은 마지막으로 발견한 시각
 //            (예전 몬스터 도감의 { level, caughtAt, meets, lastAt } 는 읽을 때 자동으로 바꿉니다: 같은 번호의 작품, 레벨 → 권수)
@@ -21,6 +22,7 @@ import { blankBooks, repairBooks } from "./books.js";
 import { blankMeet, repairMeet } from "./encounter.js";
 import { repairLines } from "./lines.js";
 import { dayKey } from "./format.js";
+import { cleanAnchor, legacyAnchor } from "./progress.js";
 
 export function blankState(name) {
   return {
@@ -28,6 +30,7 @@ export function blankState(name) {
     player: { name },
     totalMs: 0,
     level: 1,
+    levelAnchor: null,
     session: { status: "idle", startedAt: null, lastCreditAt: null, sessionMs: 0 },
     dex: {},
     history: [],
@@ -62,6 +65,9 @@ export function repair(data, name) {
   if (typeof data.player?.name === "string" && data.player.name.trim()) s.player.name = data.player.name.trim();
   s.totalMs = num(data.totalMs, 0);
   if (Number.isInteger(data.level) && data.level >= 1) s.level = data.level;
+  // 레벨 곡선이 바뀌기 전의 기록(levelAnchor 가 없는 기록)은 그때까지 오른 레벨을 옛 곡선으로 계산해 지켜 둡니다.
+  s.levelAnchor = "levelAnchor" in data ? cleanAnchor(data.levelAnchor) : legacyAnchor(s.totalMs / 1000);
+  if (s.levelAnchor && s.levelAnchor.at > s.totalMs / 1000) s.levelAnchor = legacyAnchor(s.totalMs / 1000);
 
   const ses = data.session;
   if (ses && (ses.status === "running" || ses.status === "paused")) {
